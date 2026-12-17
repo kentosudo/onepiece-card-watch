@@ -64,6 +64,26 @@
 - 確認: テスト用出品3件と60日分の価格でホーム・ウォッチ・詳細の表示を確認 → テストデータは削除済み
 - 確認できなかったこと: 個人輸入の「60%ルール」の公式ページ（税関のFAQに見当たらず）、メルカリの支払手数料・振込手数料の金額、トレカの関税分類（9504.40 か 4911 か）
 
+## フェーズ5: 定期実行と LINE 通知（2026-12-18、LINE チャネル作成待ち）
+### 公式で確認したこと
+- LINE Messaging API: push `POST /v2/bot/message/push`（`X-Line-Retry-Key` で二重送信防止、409=受付済み）、reply は通数に数えない。
+  署名 = Base64(HMAC-SHA256(チャネルシークレット, 加工前の本文))、ヘッダー `x-line-signature`。Flex カルーセルは最大12枚・50KB。無料プラン月200通（push は人数分）
+- GitHub Actions: cron は UTC・遅延/欠落あり・60日無活動の Public リポジトリは自動停止。Secrets は `if:` で直接使えないので env 経由
+### できたこと
+- 表 `line_messages`（送信記録）・`notified_listings`（通知済みの出品）、設定 `notify.line`（要確認）
+- `src/lib/notify/select.ts`: 通知する出品の選び方（初回／かなりお得へ昇格／さらに N% 値下がりで再通知、夜間停止、1日・月の上限）＋テスト
+- `src/lib/notify/line.ts`（送信・署名検証）、`flex.ts`（カルーセル1通にまとめる）＋テスト
+- `npm run notify`（`--dry-run` あり）、`scripts/lib/common.ts` の `sendAlert`（取得エラーを LINE へ、同じ内容は一定時間に1回）。fetch-ebay のエラー時に呼ぶ
+- Webhook `/api/line/webhook`（署名検証、友だち追加/メッセージで送り先を設定 `notify.line_user_id` に自動保存）。proxy でログイン不要に
+- `.github/workflows/hourly.yml`（毎時7分 UTC: eBay 取得※キーがあるときだけ → record:daily → notify）、`daily.yml`（UTC 0:40 = 日本 9:40: fetch:fx → record:daily）
+- GitHub Secrets に `NEXT_PUBLIC_SUPABASE_URL` / `SUPABASE_SECRET_KEY` 登録済み。手動実行で2つとも成功を確認
+- 設定画面に LINE 通知の状態・今月の通数・最近の送信・テスト送信。手数料の設定画面で on/off（チェックボックス）を編集可能に
+### 残り（Kento の操作が必要）
+- LINE 公式アカウント＋Messaging API チャネルを作る（どのプロバイダーか決める）→ チャネルシークレット・長期アクセストークン
+- 置き場所: `.env.local`、Vercel（`LINE_CHANNEL_SECRET` / `LINE_CHANNEL_ACCESS_TOKEN` / `SUPABASE_SECRET_KEY`）、GitHub Secrets（`LINE_CHANNEL_ACCESS_TOKEN`）
+- Webhook URL を `https://onepiece-card-watch.vercel.app/api/line/webhook` に設定 → 友だち追加 → 設定画面でテスト送信
+- eBay 承認後: GitHub Secrets に `EBAY_CLIENT_ID` / `EBAY_CLIENT_SECRET`
+
 ## 未解決の課題・確認待ち
 - eBay Developers: 登録は「審査中（1営業日以上）」。承認後に本番用 App ID / Cert ID（Keyset）を発行
 - LINE: どのプロバイダーでチャネルを作るか（フェーズ5）
