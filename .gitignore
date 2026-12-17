@@ -32,3 +32,6 @@ npm-debug.log*
 *.pem
 *.tsbuildinfo
 next-env.d.ts
+
+# 合言葉入りのファイル（Git に入れない）
+/private/

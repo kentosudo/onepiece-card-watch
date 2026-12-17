@@ -38,11 +38,30 @@ export async function latestFx(db: SupabaseClient): Promise<FxRates> {
   return fx;
 }
 
+/**
+ * スニダンはメールで「出品された」ことしか分からないため、設定 snkrdunk.mail.active_days 日たった出品は
+ * 売れたか取り下げられたとみなして相場・通知の対象から外す（removed）。
+ */
+async function expireSnkrdunk(db: SupabaseClient) {
+  const { data: rows } = await db.from("settings").select("user_id, game_id, value").eq("key", "snkrdunk.mail");
+  for (const r of rows ?? []) {
+    const days = Number((r.value as { active_days?: number })?.active_days ?? 3);
+    const cutoff = new Date(Date.now() - days * 86400e3).toISOString();
+    const { data, error } = await db.from("listings")
+      .update({ status: "removed", status_changed_at: new Date().toISOString() })
+      .eq("user_id", r.user_id).eq("game_id", r.game_id).eq("site", "snkrdunk").eq("status", "active").lt("last_seen_at", cutoff)
+      .select("id");
+    if (error) throw new Error(`スニダンの古い出品を整理できませんでした: ${error.message}`);
+    if (data?.length) console.log(`スニダン: ${days}日たった出品 ${data.length}件を「なくなった」にしました`);
+  }
+}
+
 async function main() {
   const db = createClient(requireEnv("NEXT_PUBLIC_SUPABASE_URL"), requireEnv("SUPABASE_SECRET_KEY"), {
     auth: { persistSession: false },
   });
   const today = toJstDate(new Date());
+  if (!DRY_RUN) await expireSnkrdunk(db);
   const fx = await latestFx(db);
   if (Object.keys(fx).length === 0) console.warn("為替レートがまだありません（先に npm run fetch:fx を動かしてください）");
 

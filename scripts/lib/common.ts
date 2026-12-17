@@ -19,18 +19,8 @@ export function createDb(): SupabaseClient {
   });
 }
 
-export async function loadSettingsMap(db: SupabaseClient, userId: string, gameId: string): Promise<Map<string, unknown>> {
-  const { data, error } = await db.from("settings").select("key, value").eq("user_id", userId).eq("game_id", gameId);
-  if (error) throw new Error(`設定を読めませんでした: ${error.message}`);
-  return new Map((data ?? []).map((r) => [r.key as string, r.value as unknown]));
-}
-
-/** 通知先の LINE ユーザーID（Webhook で保存した値 → なければ環境変数） */
-export function lineRecipient(settings: Map<string, unknown>): string | null {
-  const v = settings.get("notify.line_user_id");
-  if (typeof v === "string" && v.startsWith("U")) return v;
-  return process.env.LINE_TO_USER_ID || null;
-}
+export { loadSettingsMap, lineRecipient } from "../../src/lib/notify/run";
+import { loadSettingsMap, lineRecipient } from "../../src/lib/notify/run";
 
 /**
  * 取得のブロック・エラーを LINE で知らせる。同じ内容は alert_cooldown_hours 時間に1回まで。

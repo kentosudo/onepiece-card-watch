@@ -20,6 +20,7 @@ const TITLES: Record<string, string> = {
   "match.variant_priority": "バージョンの優先順",
   "ebay.search": "eBay の検索条件",
   "mercari.search": "メルカリの取得条件",
+  "snkrdunk.mail": "スニダンのお知らせメール",
   "fx.source": "為替レートの取得先",
   "notify.line_user_id": "LINE 通知の送り先（自動で登録）",
 };
@@ -59,6 +60,8 @@ const LABELS: Record<string, string> = {
   max_items: "1回に読む最大件数",
   price_min_jpy: "これより安い出品は検索しない（円）",
   usd_markup_pct: "海外表示（US$）の割高分を差し引く（%）",
+  active_days: "メールの出品を販売中とみなす日数",
+  token_sha256: "合言葉（変換した値・変更しない）",
   enabled: "オンにする（true / false）",
   quiet_start_hour: "通知しない時間の開始（時）",
   quiet_end_hour: "通知しない時間の終わり（時）",
