@@ -108,6 +108,13 @@
   カード詳細に「持っているカードとして登録」
 - `record:daily` が毎日の評価額も記録。テスト登録→売却→CSV→削除まで画面で確認済み（テストの記録は削除済み）
 
+## LINE 接続（2026-12-18 完了）
+- 公式アカウント「ワンピカード相場ウォッチ」@399xzixq（プロバイダー Kento、Channel ID 2013253068）。Webhook ON・応答メッセージ OFF
+- キー: .env.local / Vercel（LINE_CHANNEL_SECRET, LINE_CHANNEL_ACCESS_TOKEN, SUPABASE_SECRET_KEY）/ GitHub Secrets（LINE_CHANNEL_ACCESS_TOKEN）
+- 本番 Webhook の署名確認 OK、友だち追加で送り先登録済み、テスト通知送信済み
+- Vercel の「再デプロイ」ボタンは本人確認コードを求められる → 空コミットを push して再デプロイする
+- スニダン: 「お気に入りの新着お知らせメール」を Gmail 側で読む案を検討中（メールで届き金額が書かれているか Kento が確認）
+
 ## 未解決の課題・確認待ち
 - eBay Developers: 登録は「審査中（1営業日以上）」。承認後に本番用 App ID / Cert ID（Keyset）を発行
 - LINE: どのプロバイダーでチャネルを作るか（フェーズ5）
