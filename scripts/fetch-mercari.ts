@@ -18,6 +18,7 @@ import {
   inRotation,
   isGoneFromSearch,
   isPriceChanged,
+  uniqueByExternalId,
   normalizeMercariItem,
   type MercariSearchSettings,
   type RawMercariItem,
@@ -89,7 +90,7 @@ async function saveListings(
 
   let created = 0;
   const seenIds = new Set<string>();
-  for (const l of list) {
+  for (const l of uniqueByExternalId(list)) {
     seenIds.add(l.external_id);
     const old = existing.get(l.external_id);
     if (!old) {
@@ -100,6 +101,7 @@ async function saveListings(
         .insert({ ...row, user_id: card.user_id, game_id: card.game_id, card_id: card.id, site: "mercari" })
         .select("id")
         .single();
+      if (e?.code === "23505") continue; // すでに保存済み（同時に動いた等）。止めずに次へ
       if (e) throw new Error(`出品を保存できませんでした: ${e.message}`);
       await db.from("listing_prices").insert({ listing_id: data.id, user_id: card.user_id, price: l.price, currency: "JPY" });
       created++;

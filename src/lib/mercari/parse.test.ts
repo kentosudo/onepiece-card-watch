@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildSearchUrl, detectBlock, inRotation, isGoneFromSearch, isPriceChanged, normalizeMercariItem, parseMercariPrice, parseYen } from "./parse";
+import { uniqueByExternalId, buildSearchUrl, detectBlock, inRotation, isGoneFromSearch, isPriceChanged, normalizeMercariItem, parseMercariPrice, parseYen } from "./parse";
 
 const settings = { enabled: true, query_template: "{card_number} PSA10", sort: "price", order: "asc", wait_seconds: 6, rotation_hours: 3, max_items: 120 };
 
@@ -70,5 +70,9 @@ describe("メルカリの読み取り", () => {
     expect(picked).toHaveLength(2);
     const all = new Set([0, 1, 2].flatMap((h) => [0, 1, 2, 3, 4, 5].filter((i) => inRotation(i, new Date(now.getTime() + h * 3600e3), 3))));
     expect(all.size).toBe(6);
+  });
+
+  it("同じ出品が2回出てきても1件にする", () => {
+    expect(uniqueByExternalId([{ external_id: "m1" }, { external_id: "m2" }, { external_id: "m1" }]).map((l) => l.external_id)).toEqual(["m1", "m2"]);
   });
 });

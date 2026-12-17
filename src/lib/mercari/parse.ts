@@ -128,3 +128,9 @@ export function inRotation(index: number, now: Date, rotationHours: number): boo
   const slot = Math.floor(now.getTime() / 3600e3) % n;
   return index % n === slot;
 }
+
+/** 同じ出品がページに2回出ることがある（読み込み中の並び替えなど）。最初の1件だけ残す */
+export function uniqueByExternalId<T extends { external_id: string }>(list: T[]): T[] {
+  const seen = new Set<string>();
+  return list.filter((l) => (seen.has(l.external_id) ? false : (seen.add(l.external_id), true)));
+}
