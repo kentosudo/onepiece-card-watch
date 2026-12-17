@@ -47,6 +47,9 @@
 - 判定の言い換え・除外キーワード・検索条件・手数料・お得判定のルールは `settings` テーブル（キー例 `match.exclude_keywords`, `cost.ebay`, `deal.rules`）。
   画面の「設定 → 手数料・判定の設定」で変更できる。計算は `src/lib/pricing/`（数値はコードに持たず設定から読む）
 - 取得の順番: 各サイトの取得 → `npm run record:daily`（日次価格の記録）→ `npm run notify`（LINE 通知）。為替は `npm run fetch:fx` を1日1回
+- メルカリ: `npm run fetch:mercari`（Playwright・ログインなし・5秒以上・3時間で1周）。海外からは US$ 表示 → 為替で円に戻す（所在地は偽らない）
+- スニダン: 利用規約でスクレイピング禁止のため自動取得しない
+- ポートフォリオ: 表 holdings / portfolio_snapshots、計算は `src/lib/portfolio/`（売却手数料は設定 sell.*）
 - 定期実行: `.github/workflows/hourly.yml`・`daily.yml`（秘密情報は GitHub Secrets。手動実行は `gh workflow run`）
 - LINE Webhook: `/api/line/webhook`（署名検証・ログイン不要）。ログイン不要の処理で DB を使うときは `src/lib/supabase/admin.ts`
 - テスト用データを DB に入れるときは external_id を `TEST-` で始め、確認後に必ず消す

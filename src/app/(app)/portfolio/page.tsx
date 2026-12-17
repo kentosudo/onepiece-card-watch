@@ -19,7 +19,7 @@ function Pnl({ value, pct, size = "base" }: { value: number | null; pct?: number
   return (
     <span className={`${cls} font-bold ${size === "lg" ? "text-2xl" : ""}`}>
       {zero ? "±" : plus ? "＋" : "−"}
-      {formatYen(Math.abs(value)).replace("¥", "¥")}
+      {formatYen(Math.abs(value))}
       {pct != null && <span className="ml-1 text-xs font-normal">（{plus ? "+" : zero ? "±" : "−"}{Math.abs(pct).toFixed(1)}%）</span>}
       <span className="sr-only">{zero ? "損益なし" : plus ? "利益" : "損失"}</span>
     </span>
@@ -90,11 +90,11 @@ async function PortfolioContent() {
         <dl className="grid grid-cols-2 gap-3 text-sm">
           <div>
             <dt className="text-xs text-muted-foreground">評価額（相場）</dt>
-            <dd className="font-bold">{formatYen(s.valueJpy)}</dd>
+            <dd className="font-bold">{formatYen(s.valuedCount ? s.valueJpy : null)}</dd>
           </div>
           <div>
             <dt className="text-xs text-muted-foreground">手取り見込み</dt>
-            <dd className="font-bold">{formatYen(s.netJpy)}</dd>
+            <dd className="font-bold">{formatYen(s.valuedCount ? s.netJpy : null)}</dd>
           </div>
           <div>
             <dt className="text-xs text-muted-foreground">取得額（所有中）</dt>
