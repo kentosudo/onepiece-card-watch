@@ -27,9 +27,22 @@
 - ワイヤーフレーム承認済み: https://claude.ai/artifact/NARUZW9v9NEFuqR1RSk3nD
   （下部タブ4つ: ホーム / ウォッチ / ポートフォリオ / 設定。カード詳細はタップで開く）
 
+## 構成と場所
+- 本番URL: https://onepiece-card-watch.vercel.app （Vercel チーム「UPG Solutions LLC」・Hobby、main に push で自動デプロイ）
+- GitHub: https://github.com/kentosudo/onepiece-card-watch （Public）
+- Supabase: 組織「UPG Solutions LLC」/ プロジェクト `onepiece-card-watch`（ref: hbsfpciitwnzxodguolf、東京）
+  - ログインは メール＋パスワード（メールリンクは無料プランの制約で不採用）。新規登録は無効、ユーザーはダッシュボードで作成
+  - 新しい表は自動で RLS 有効＋Data API 公開
+- Next.js 16（`AGENTS.md` の注意どおり、書く前に `node_modules/next/dist/docs/` を確認する）
+  - middleware ではなく `src/proxy.ts`（ログイン確認は `getClaims()`）
+  - Cache Components 有効: cookies 等を読む部分は `<Suspense>` で囲む
+- 主なフォルダ: `src/app/(app)/`＝ログイン後の画面、`src/app/login/`、`src/lib/supabase/`、`src/components/`
+- 環境変数: `.env.example` 参照。ローカルは `.env.local`、本番は Vercel の Environment Variables
+- ローカル起動: `npm run dev`（`.claude/launch.json` の next-dev）
+
 ## アカウント（ID・パスワードはここに書かない）
-- GitHub: ユーザー名 `kentosudo`
-- Vercel・Supabase: 既存アカウント（GitHub連携済み）。Supabase には既存組織「UPG Solutions LLC」あり → 使う組織はフェーズ1で確認
+- GitHub: ユーザー名 `kentosudo`（gh CLI ログイン済み）
+- Vercel・Supabase: 既存アカウント（GitHub連携済み）
 - LINE Developers: 既存の開発者アカウント（プロバイダー4つ既存。どれを使うかはフェーズ5で確認）
 - eBay Developers: ユーザー名 `kentosudo` で登録申請済み（無料枠 5,000 calls/日）
 
