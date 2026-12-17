@@ -7,6 +7,11 @@ on:
   schedule:
     - cron: "7 * * * *"
   workflow_dispatch: # Actions の画面から手動でも動かせる
+    inputs:
+      mercari_card:
+        description: "メルカリを1つのカード番号だけ試す（例 OP05-119。空なら通常どおり）"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -47,7 +52,10 @@ jobs:
       - name: メルカリの出品を取得
         # ブロックを疑ったら取得を止め、LINE で知らせる（回避はしない）
         if: always()
-        run: npm run fetch:mercari
+        env:
+          MERCARI_CARD: ${{ inputs.mercari_card }}
+        run: |
+          if [ -n "$MERCARI_CARD" ]; then npm run fetch:mercari -- --card "$MERCARI_CARD"; else npm run fetch:mercari; fi
 
       - name: 日次価格を記録
         if: always()

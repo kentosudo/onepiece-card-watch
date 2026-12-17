@@ -178,6 +178,11 @@ async function runForUser(db: SupabaseClient, userId: string, gameId: string, ca
         }
         matched.set(r.cardId, [...(matched.get(r.cardId) ?? []), n]);
       }
+      if (items.length > 0 && seen === null) {
+        // 1件も読めない = ページの形や表示（通貨など）が想定と違う。黙って0件にせず止める
+        console.error("読み取れなかった例:", JSON.stringify(items.slice(0, 3)));
+        throw new Error(`${cardNumber}: 出品は ${items.length}件ありましたが、価格を読み取れませんでした（ページの表示が変わった可能性）`);
+      }
       const summary = candidates.map((c) => `${c.variant}: ${matched.get(c.id)?.length ?? 0}件`).join(" / ");
       console.log(`${cardNumber}  読んだ ${items.length}件 → ${summary}  （対象外: ${JSON.stringify(rejected)}）`);
       if (DRY_RUN) {
