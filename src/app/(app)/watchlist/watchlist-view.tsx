@@ -6,28 +6,40 @@ import { ChevronRight, Search } from "lucide-react";
 import { DEFAULT_VARIANT, type Card } from "@/lib/cards/schema";
 import { CardThumb } from "@/components/cards/card-thumb";
 import { Input } from "@/components/ui/input";
+import { DealBadge, formatYen } from "@/components/pricing/deal-badge";
+import type { DealRank } from "@/lib/pricing/market";
 
-type Filter = "all" | "review" | "paused";
+type Filter = "all" | "deal" | "review" | "paused";
 
-export function WatchlistView({ cards }: { cards: Card[] }) {
+export type CardPriceInfo = {
+  cheapestJpy: number | null;
+  marketJpy: number | null;
+  rank: DealRank;
+  discountPct: number | null;
+};
+
+export function WatchlistView({ cards, prices }: { cards: Card[]; prices: Record<string, CardPriceInfo> }) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
 
   const reviewCount = cards.filter((c) => c.needs_review).length;
   const pausedCount = cards.filter((c) => !c.is_active).length;
+  const dealCount = cards.filter((c) => prices[c.id]?.rank).length;
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     return cards.filter((c) => {
+      if (filter === "deal" && !prices[c.id]?.rank) return false;
       if (filter === "review" && !c.needs_review) return false;
       if (filter === "paused" && c.is_active) return false;
       if (!q) return true;
       return [c.name, c.card_number, c.set_name ?? "", c.variant].some((s) => s.toLowerCase().includes(q));
     });
-  }, [cards, query, filter]);
+  }, [cards, query, filter, prices]);
 
   const chips: { id: Filter; label: string }[] = [
     { id: "all", label: `すべて ${cards.length}` },
+    ...(dealCount ? [{ id: "deal" as const, label: `お得あり ${dealCount}` }] : []),
     ...(reviewCount ? [{ id: "review" as const, label: `要確認 ${reviewCount}` }] : []),
     ...(pausedCount ? [{ id: "paused" as const, label: `停止中 ${pausedCount}` }] : []),
   ];
@@ -47,7 +59,7 @@ export function WatchlistView({ cards }: { cards: Card[] }) {
       </div>
 
       {chips.length > 1 && (
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {chips.map((c) => (
             <button
               key={c.id}
@@ -95,9 +107,15 @@ export function WatchlistView({ cards }: { cards: Card[] }) {
                     )}
                   </div>
                 </div>
-                <div className="w-20 text-right">
-                  <p className="text-[10px] text-muted-foreground">現在の最安値</p>
-                  <p className="text-sm font-bold text-muted-foreground">—</p>
+                <div className="w-24 space-y-0.5 text-right">
+                  <p className="text-[10px] text-muted-foreground">いまの最安値</p>
+                  <p className={"text-sm font-bold " + (prices[c.id]?.cheapestJpy ? "" : "text-muted-foreground")}>
+                    {formatYen(prices[c.id]?.cheapestJpy)}
+                  </p>
+                  {prices[c.id]?.marketJpy ? (
+                    <p className="text-[10px] text-muted-foreground">相場 {formatYen(prices[c.id]?.marketJpy)}</p>
+                  ) : null}
+                  <DealBadge rank={prices[c.id]?.rank ?? null} discountPct={prices[c.id]?.discountPct} />
                 </div>
                 <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
               </Link>

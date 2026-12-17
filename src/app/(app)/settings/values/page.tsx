@@ -1,0 +1,120 @@
+import { Suspense } from "react";
+import Link from "next/link";
+import { createClient } from "@/lib/supabase/server";
+import { Skeleton } from "@/components/ui/skeleton";
+import { SettingEditor, type SettingRow } from "./setting-editor";
+
+// 設定ごとの見出し（並び順もこの順）
+const TITLES: Record<string, string> = {
+  "deal.rules": "お得判定のルール",
+  "cost.ebay": "eBay で買うときの費用",
+  "cost.import_tax": "輸入の関税・消費税（見積もり）",
+  "cost.snkrdunk": "スニダンで買うときの費用",
+  "cost.mercari": "メルカリで買うときの費用",
+  "sell.default_site": "手取りの見込みに使う売却先",
+  "sell.snkrdunk": "スニダンで売るときの費用",
+  "sell.mercari": "メルカリで売るときの費用",
+  "match.exclude_keywords": "除外キーワード（全カード共通）",
+  "match.variant_aliases": "バージョンの言い換え",
+  "match.variant_priority": "バージョンの優先順",
+  "ebay.search": "eBay の検索条件",
+  "fx.source": "為替レートの取得先",
+};
+
+// 入力欄の名前（英語のキーを日本語に）
+const LABELS: Record<string, string> = {
+  default_threshold_pct: "お得とみなす値下がり率（%）",
+  great_multiplier: "「かなりお得」はその何倍以上か",
+  market_days: "相場に使う日数",
+  min_days: "判定に必要な最低日数",
+  level_days: "相場の位置を見る期間（日）",
+  change_days: "変化を比べる日数",
+  card_fx_fee_pct: "カードの海外利用手数料（%）",
+  default_shipping_usd: "送料が不明なときの目安（USD・空欄なら計算しない）",
+  taxable_ratio: "課税価格にする割合（0〜1）",
+  exempt_limit_jpy: "免税になる課税価格の上限（円）",
+  duty_pct: "関税率（%）",
+  consumption_tax_pct: "消費税率（%）",
+  handling_fee_jpy: "通関料など（円）",
+  payment_fee_jpy: "支払手数料（円）",
+  default_shipping_jpy: "送料が別のときの目安（円）",
+  buyer_fee_pct: "購入手数料（%）",
+  shipping_jpy: "配送料（円）",
+  fee_pct: "販売手数料（%）",
+  payout_fee_jpy: "振込手数料（円）",
+  payout_fee_jpy_under_30000: "振込手数料・3万円未満（円）",
+  payout_fee_jpy_30000_or_more: "振込手数料・3万円以上（円）",
+  marketplace: "マーケットプレイス",
+  delivery_country: "配送先の国",
+  page_size: "1ページの件数",
+  max_pages: "最大ページ数",
+  query_template: "検索語のひな形",
+  provider: "提供元",
+  url: "URL",
+};
+
+async function SettingsList() {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("settings")
+    .select("key, value, description, source_url, needs_review, updated_at");
+  const rows = ((data ?? []) as SettingRow[]).sort((a, b) => {
+    const order = Object.keys(TITLES);
+    const ia = order.indexOf(a.key);
+    const ib = order.indexOf(b.key);
+    return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+  });
+  const reviewCount = rows.filter((r) => r.needs_review).length;
+
+  return (
+    <div className="space-y-3">
+      {reviewCount > 0 && (
+        <p className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-900/30 dark:text-amber-100">
+          「要確認」が{reviewCount}件あります。根拠のページで今の手数料などを確かめ、合っていれば「確認した」にチェックして保存してください。
+        </p>
+      )}
+      {rows.map((r) => (
+        <details key={r.key} className="group rounded-2xl border">
+          <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 px-4 py-3">
+            <span className="font-medium">{TITLES[r.key] ?? r.key}</span>
+            <span className="flex items-center gap-2">
+              {r.needs_review && (
+                <span className="rounded-full bg-amber-100 px-2 text-[11px] text-amber-900 dark:bg-amber-900/40 dark:text-amber-200">
+                  要確認
+                </span>
+              )}
+              <span className="text-muted-foreground transition group-open:rotate-90" aria-hidden>
+                ›
+              </span>
+            </span>
+          </summary>
+          <div className="border-t px-4 py-3">
+            <SettingEditor row={r} labels={LABELS} />
+          </div>
+        </details>
+      ))}
+    </div>
+  );
+}
+
+export default function SettingValuesPage() {
+  return (
+    <div className="space-y-4">
+      <Link href="/settings" className="inline-flex min-h-11 items-center text-sm text-blue-700 dark:text-blue-400">
+        ‹ 設定
+      </Link>
+      <h1 className="text-2xl font-bold">手数料・判定の設定</h1>
+      <Suspense
+        fallback={
+          <div className="space-y-3">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <Skeleton key={i} className="h-12 w-full rounded-2xl" />
+            ))}
+          </div>
+        }
+      >
+        <SettingsList />
+      </Suspense>
+    </div>
+  );
+}

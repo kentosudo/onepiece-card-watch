@@ -1,4 +1,6 @@
 import { Suspense } from "react";
+import Link from "next/link";
+import { ChevronRight } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { logout } from "@/app/login/actions";
 import { Button } from "@/components/ui/button";
@@ -28,9 +30,15 @@ export default function SettingsPage() {
         </form>
       </section>
 
-      <p className="text-sm text-muted-foreground">
-        手数料・税・為替の設定値、LINE通知、取得状況は、今後のフェーズで追加します。
-      </p>
+      <Link href="/settings/values" className="flex min-h-14 items-center justify-between rounded-2xl border px-4">
+        <span>
+          <span className="block font-bold">手数料・判定の設定</span>
+          <span className="text-xs text-muted-foreground">送料・手数料・関税・お得判定・除外キーワード</span>
+        </span>
+        <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
+      </Link>
+
+      <p className="text-sm text-muted-foreground">LINE通知と取得状況の設定は、今後のフェーズで追加します。</p>
     </div>
   );
 }

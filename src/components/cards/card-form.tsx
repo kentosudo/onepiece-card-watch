@@ -189,7 +189,7 @@ export function CardForm({
               max={99}
               step={1}
               defaultValue={card?.alert_threshold_pct ?? ""}
-              placeholder="空なら全体設定（15%）"
+              placeholder="空なら全体設定（設定画面の値）"
               aria-invalid={Boolean(e.alert_threshold_pct)}
               className="h-12 text-base"
             />

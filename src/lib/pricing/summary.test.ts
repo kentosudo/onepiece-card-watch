@@ -1,0 +1,57 @@
+import { describe, expect, it } from "vitest";
+import { addDays, type DailyPrice } from "./market";
+import type { CostSettings } from "./settings";
+import { dailySeries, evaluateCard, type SummaryListing } from "./summary";
+
+const S: CostSettings = {
+  "cost.ebay": { card_fx_fee_pct: 0, default_shipping_usd: null },
+  "cost.import_tax": { taxable_ratio: 0.6, exempt_limit_jpy: 10000, duty_pct: 0, consumption_tax_pct: 10, handling_fee_jpy: 0 },
+  "cost.mercari": { payment_fee_jpy: 0, default_shipping_jpy: 0 },
+  "cost.snkrdunk": { buyer_fee_pct: 0, shipping_jpy: 0 },
+  "deal.rules": { default_threshold_pct: 15, great_multiplier: 2, market_days: 7, min_days: 3, level_days: 90, change_days: 30 },
+};
+const TODAY = "2026-12-18";
+const jpy = (id: string, price: number, extra: Partial<SummaryListing> = {}): SummaryListing => ({
+  id, site: "snkrdunk", price, currency: "JPY", shipping_cost: null, shipping_currency: null,
+  import_charges: null, import_charges_currency: null, status: "active", is_excluded: false, ...extra,
+});
+const daily: DailyPrice[] = [];
+for (let i = 0; i < 5; i++) {
+  daily.push({ listingId: "A", date: addDays(TODAY, -i), totalJpy: 100000 });
+  daily.push({ listingId: "B", date: addDays(TODAY, -i), totalJpy: 80000 });
+  daily.push({ listingId: "X", date: addDays(TODAY, -i), totalJpy: 10000 }); // 別物
+}
+
+describe("カードの評価", () => {
+  const run = (excluded: string[]) =>
+    evaluateCard({
+      listings: [jpy("A", 100000), jpy("B", 80000), jpy("X", 10000, { is_excluded: true })],
+      daily, excludedIds: new Set(excluded), settings: S, fx: {}, thresholdPct: null, today: TODAY,
+    });
+
+  it("別物は最安値・相場に入れない。B は自分を除いた相場（A=10万）より20%安いのでお得", () => {
+    const { evaluations, summary } = run(["X"]);
+    expect(summary.cheapest).toEqual({ listingId: "B", totalJpy: 80000, site: "snkrdunk" });
+    expect(summary.marketJpy).toBe(80000);
+    expect(evaluations.get("B")!.marketJpy).toBe(100000);
+    expect(evaluations.get("B")!.rank).toBe("good");
+    expect(summary.bestRank).toBe("good");
+    expect(evaluations.get("X")!.rank).toBeNull();
+  });
+
+  it("カードごとの閾値を使う", () => {
+    const r = evaluateCard({
+      listings: [jpy("A", 100000), jpy("B", 80000)], daily, excludedIds: new Set(["X"]),
+      settings: S, fx: {}, thresholdPct: 25, today: TODAY,
+    });
+    expect(r.summary.bestRank).toBeNull();
+    expect(r.summary.thresholdPct).toBe(25);
+  });
+
+  it("グラフ用の系列はデータのない日を null にする", () => {
+    const s = dailySeries(daily, new Set(["X"]), TODAY, 7);
+    expect(s).toHaveLength(7);
+    expect(s[6]).toEqual({ date: TODAY, minJpy: 80000 });
+    expect(s[0].minJpy).toBeNull();
+  });
+});

@@ -2,6 +2,10 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { Eye, FileUp, Plus } from "lucide-react";
 import { listCards } from "@/lib/cards/queries";
+import { listActiveListings } from "@/lib/listings/queries";
+import { loadDailyPrices, loadExcludedListingIds, loadPricingContext } from "@/lib/pricing/queries";
+import { evaluateCard } from "@/lib/pricing/summary";
+import type { CardPriceInfo } from "./watchlist-view";
 import { EmptyState } from "@/components/empty-state";
 import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -9,7 +13,12 @@ import { WatchlistView } from "./watchlist-view";
 import { FetchStatus } from "@/components/listings/fetch-status";
 
 async function WatchlistContent() {
-  const cards = await listCards();
+  const [cards, listings, ctx, excluded] = await Promise.all([
+    listCards(),
+    listActiveListings(),
+    loadPricingContext(),
+    loadExcludedListingIds(),
+  ]);
 
   if (cards.length === 0) {
     return (
@@ -31,12 +40,34 @@ async function WatchlistContent() {
     );
   }
 
+  const prices: Record<string, CardPriceInfo> = {};
+  if (ctx.settings) {
+    const daily = await loadDailyPrices({ days: ctx.settings["deal.rules"].market_days, today: ctx.today });
+    for (const c of cards) {
+      const { summary } = evaluateCard({
+        listings: listings.filter((l) => l.card_id === c.id),
+        daily: daily.filter((d) => d.cardId === c.id),
+        excludedIds: excluded,
+        settings: ctx.settings,
+        fx: ctx.fx,
+        thresholdPct: c.alert_threshold_pct,
+        today: ctx.today,
+      });
+      prices[c.id] = {
+        cheapestJpy: summary.cheapest?.totalJpy ?? null,
+        marketJpy: summary.marketJpy,
+        rank: summary.bestRank,
+        discountPct: summary.bestDiscountPct,
+      };
+    }
+  }
+
   return (
     <>
       <FetchStatus />
-      <WatchlistView cards={cards} />
+      <WatchlistView cards={cards} prices={prices} />
       <p className="text-xs text-muted-foreground">
-        最安値・基準相場・相場水準・7日の推移は、価格の取得が始まると表示されます（フェーズ3〜4）。
+        最安値は送料・手数料・関税などを含めた実質の金額（円）です。相場は記録が3日分たまると出ます。
       </p>
     </>
   );

@@ -6,6 +6,10 @@ import type { Listing } from "@/lib/listings/queries";
 import { setListingExcluded } from "@/app/(app)/listings/actions";
 import { CardThumb } from "@/components/cards/card-thumb";
 import { formatMoney, SITE_LABELS } from "./site-label";
+import type { ListingEvaluation } from "@/lib/pricing/summary";
+import { DealBadge, formatYen } from "@/components/pricing/deal-badge";
+
+export type Evaluations = Record<string, ListingEvaluation>;
 
 const STATUS_LABELS: Record<Listing["status"], string> = {
   active: "販売中",
@@ -13,7 +17,18 @@ const STATUS_LABELS: Record<Listing["status"], string> = {
   removed: "削除",
 };
 
-function ListingRow({ listing, cardId }: { listing: Listing; cardId: string }) {
+function Breakdown({ ev }: { ev: ListingEvaluation }) {
+  const e = ev.effective;
+  const parts = [
+    `商品 ${formatYen(e.item)}`,
+    `送料 ${e.shipping === null ? "不明" : formatYen(e.shipping)}`,
+    ...(e.importTax > 0 ? [`関税等 ${formatYen(e.importTax)}${e.importTaxSource === "estimate" ? "（見積）" : ""}`] : []),
+    ...(e.fees > 0 ? [`手数料 ${formatYen(e.fees)}`] : []),
+  ];
+  return <p className="text-[11px] text-muted-foreground">{parts.join(" ＋ ")}</p>;
+}
+
+function ListingRow({ listing, cardId, ev }: { listing: Listing; cardId: string; ev?: ListingEvaluation }) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const l = listing;
@@ -37,11 +52,27 @@ function ListingRow({ listing, cardId }: { listing: Listing; cardId: string }) {
               {STATUS_LABELS[l.status]}
             </span>
             {l.is_excluded && <span className="rounded-full border border-dashed px-2">別物に指定済み</span>}
+            {ev && <DealBadge rank={ev.rank} discountPct={ev.discountPct} />}
           </div>
           <p className="line-clamp-2 text-sm">{l.title}</p>
-          <p className="text-sm">
-            <b className="text-base">{formatMoney(l.price, l.currency)}</b>
-            <span className="text-muted-foreground">
+          {ev?.effective.totalJpy != null ? (
+            <div>
+              <p className="text-sm">
+                <span className="text-xs text-muted-foreground">実質 </span>
+                <b className="text-base">{formatYen(ev.effective.totalJpy)}</b>
+                {ev.marketJpy !== null && (
+                  <span className="ml-2 text-xs text-muted-foreground">相場 {formatYen(ev.marketJpy)}</span>
+                )}
+              </p>
+              <Breakdown ev={ev} />
+            </div>
+          ) : (
+            ev && <p className="text-xs text-amber-700 dark:text-amber-400">{ev.effective.notes.join("・") || "円に換算できません"}</p>
+          )}
+          <p className="text-xs text-muted-foreground">
+            <span>サイトの表示 </span>
+            <b>{formatMoney(l.price, l.currency)}</b>
+            <span className="text-muted-foreground" hidden={l.site !== "ebay"}>
               {" "}
               ＋送料 {formatMoney(l.shipping_cost, l.shipping_currency)}
               {l.import_charges !== null && <> ＋関税等 {formatMoney(l.import_charges, l.import_charges_currency)}</>}
@@ -84,9 +115,18 @@ function ListingRow({ listing, cardId }: { listing: Listing; cardId: string }) {
   );
 }
 
-export function ListingList({ listings, cardId }: { listings: Listing[]; cardId: string }) {
+export function ListingList({
+  listings,
+  cardId,
+  evaluations = {},
+}: {
+  listings: Listing[];
+  cardId: string;
+  evaluations?: Evaluations;
+}) {
   const [showEnded, setShowEnded] = useState(false);
-  const active = listings.filter((l) => l.status === "active");
+  const total = (l: Listing) => evaluations[l.id]?.effective.totalJpy ?? Number.MAX_SAFE_INTEGER;
+  const active = listings.filter((l) => l.status === "active").sort((a, b) => total(a) - total(b));
   const ended = listings.filter((l) => l.status !== "active");
 
   return (
@@ -98,7 +138,7 @@ export function ListingList({ listings, cardId }: { listings: Listing[]; cardId:
       ) : (
         <ul className="divide-y overflow-hidden rounded-2xl border">
           {active.map((l) => (
-            <ListingRow key={l.id} listing={l} cardId={cardId} />
+            <ListingRow key={l.id} listing={l} cardId={cardId} ev={evaluations[l.id]} />
           ))}
         </ul>
       )}
@@ -120,7 +160,7 @@ export function ListingList({ listings, cardId }: { listings: Listing[]; cardId:
           {showEnded && (
             <ul className="divide-y overflow-hidden rounded-2xl border">
               {ended.map((l) => (
-                <ListingRow key={l.id} listing={l} cardId={cardId} />
+                <ListingRow key={l.id} listing={l} cardId={cardId} ev={evaluations[l.id]} />
               ))}
             </ul>
           )}

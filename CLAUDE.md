@@ -44,7 +44,10 @@
 - サーバー側で Supabase を使うときは `src/lib/supabase/server.ts` の `createClient()`（中で `io()` を呼んでいる）
 - 監視カードの下書き: `data/comipara_draft.csv`（CSV一括登録で取り込める形）
 - 取得スクリプト: `scripts/`（例 `npm run fetch:ebay`）。Supabase へは secret キーで書き込むため、user_id を必ず明示する
-- 判定の言い換え・除外キーワード・検索条件は `settings` テーブル（キー例 `match.exclude_keywords`）
+- 判定の言い換え・除外キーワード・検索条件・手数料・お得判定のルールは `settings` テーブル（キー例 `match.exclude_keywords`, `cost.ebay`, `deal.rules`）。
+  画面の「設定 → 手数料・判定の設定」で変更できる。計算は `src/lib/pricing/`（数値はコードに持たず設定から読む）
+- 取得の順番: 各サイトの取得 → `npm run record:daily`（日次価格の記録）。為替は `npm run fetch:fx` を1日1回
+- テスト用データを DB に入れるときは external_id を `TEST-` で始め、確認後に必ず消す
 
 ## アカウント（ID・パスワードはここに書かない）
 - GitHub: ユーザー名 `kentosudo`（gh CLI ログイン済み）

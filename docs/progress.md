@@ -47,9 +47,22 @@
 - カード詳細に出品一覧（販売中・終了）と「これは別物」、ウォッチリストとカード詳細に取得状況（取得エラー表示）
 ### 残り（承認後）
 1. eBay Developers の承認 → Production キーセット発行（必要なら Marketplace Account Deletion 通知の免除申請）
-2. Kento が `.env.local` に `EBAY_CLIENT_ID` / `EBAY_CLIENT_SECRET` / `SUPABASE_SECRET_KEY` を貼る
+2. Kento が `.env.local` に `EBAY_CLIENT_ID` / `EBAY_CLIENT_SECRET` を貼る（`SUPABASE_SECRET_KEY` は貼り付け済み・接続確認済み）
 3. `npm run fetch:ebay -- --card OP05-119 --dry-run` で検索語（設定 `ebay.search.query_template`、既定 "{card_number} PSA"）と判定を確認 → 本保存
 4. 全49枚で取得し、呼び出し回数を `fetch_runs.api_calls` で確認
+
+## フェーズ4: 円換算・相場・お得判定（2026-12-18、eBay 承認待ちの間に先行して実施）
+- DB: `fx_rates`（為替・全員共通）、`listing_daily_prices`（出品ごと・日ごとの最安の実質支払額）
+  - SQL: `supabase/migrations/20261218090000_create_prices_fx.sql`, `20261218090001_seed_cost_settings.sql`（SQL Editor で反映済み）
+  - 費用の設定（すべて要確認・根拠URLつき）: `cost.ebay`（カード海外手数料2%）、`cost.import_tax`（課税価格=商品代×0.6＋送料、1万円以下免税、関税3.2%、消費税10%）、
+    `cost.snkrdunk`（トレカ即購入は手数料なし・配送料300円）、`cost.mercari`、`sell.snkrdunk`（9.5%・振込200/300円）、`sell.mercari`、`deal.rules`（15%・2倍で「かなりお得」・7日・3日・90日・30日）
+- 計算 `src/lib/pricing/`（effective = 実質支払額、market = 相場・お得判定・相場の位置、summary = カード単位の評価）＋テスト（合計47件）
+- スクリプト: `npm run fetch:fx`（Frankfurter v2、5通貨、1日1回）、`npm run record:daily`（販売中の出品の実質支払額を今日の日次価格に記録。同じ日は安いほうを残す）
+- 画面: ホーム＝お得な出品一覧（お得な順）、ウォッチ＝実質最安値・相場・お得バッジ・「お得あり」絞り込み、
+  カード詳細＝最安値・相場・90日の位置・30日の変化・日次最安値グラフ（7/30/90日）・出品ごとの実質額と内訳、
+  設定 → 「手数料・判定の設定」（全設定の表示・変更・「要確認」を外す）
+- 確認: テスト用出品3件と60日分の価格でホーム・ウォッチ・詳細の表示を確認 → テストデータは削除済み
+- 確認できなかったこと: 個人輸入の「60%ルール」の公式ページ（税関のFAQに見当たらず）、メルカリの支払手数料・振込手数料の金額、トレカの関税分類（9504.40 か 4911 か）
 
 ## 未解決の課題・確認待ち
 - eBay Developers: 登録は「審査中（1営業日以上）」。承認後に本番用 App ID / Cert ID（Keyset）を発行

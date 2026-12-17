@@ -2,6 +2,10 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { getCard } from "@/lib/cards/queries";
 import { listListingsForCard } from "@/lib/listings/queries";
+import { loadDailyPrices, loadExcludedListingIds, loadPricingContext } from "@/lib/pricing/queries";
+import { dailySeries, evaluateCard } from "@/lib/pricing/summary";
+import { PriceSummary } from "@/components/pricing/price-summary";
+import { PriceChart } from "@/components/pricing/price-chart";
 import { ListingList } from "@/components/listings/listing-list";
 import { FetchStatus } from "@/components/listings/fetch-status";
 import { CardThumb } from "@/components/cards/card-thumb";
@@ -12,7 +16,28 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 async function CardDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [card, listings] = await Promise.all([getCard(id), listListingsForCard(id)]);
+  const [card, listings, ctx, excluded] = await Promise.all([
+    getCard(id),
+    listListingsForCard(id),
+    loadPricingContext(),
+    loadExcludedListingIds(id),
+  ]);
+  const levelDays = ctx.settings?.["deal.rules"].level_days ?? 90;
+  const daily = await loadDailyPrices({ cardId: id, days: levelDays + 37, today: ctx.today });
+  const result = ctx.settings
+    ? evaluateCard({
+        listings,
+        daily,
+        excludedIds: excluded,
+        settings: ctx.settings,
+        fx: ctx.fx,
+        thresholdPct: card.alert_threshold_pct,
+        today: ctx.today,
+        withLevel: true,
+      })
+    : null;
+  const evaluations = result ? Object.fromEntries(result.evaluations) : {};
+  const series = dailySeries(daily, excluded, ctx.today, levelDays);
 
   return (
     <div className="space-y-6">
@@ -39,12 +64,24 @@ async function CardDetail({ params }: { params: Promise<{ id: string }> }) {
         </div>
       </div>
 
+      {result ? (
+        <section className="space-y-3">
+          <h2 className="text-lg font-bold">価格と相場</h2>
+          <PriceSummary summary={result.summary} minDays={ctx.settings!["deal.rules"].min_days} />
+          <PriceChart series={series} marketJpy={result.summary.marketJpy} />
+        </section>
+      ) : (
+        <p role="alert" className="rounded-2xl border border-amber-300 p-4 text-sm">
+          {ctx.settingsError}（設定画面で確認してください）
+        </p>
+      )}
+
       <section className="space-y-3">
         <h2 className="text-lg font-bold">出品一覧</h2>
         <FetchStatus />
-        <ListingList listings={listings} cardId={card.id} />
+        <ListingList listings={listings} cardId={card.id} evaluations={evaluations} />
         <p className="text-xs text-muted-foreground">
-          価格はサイトの通貨のままです。円に換算した実質支払額と相場のグラフは、フェーズ4で表示されます。
+          円への換算は{ctx.fxDate ? ` ${ctx.fxDate} の` : ""}為替レート（1日1回更新）を使っています。
         </p>
       </section>
 
@@ -52,7 +89,9 @@ async function CardDetail({ params }: { params: Promise<{ id: string }> }) {
         <div>
           <dt className="text-muted-foreground">お得判定の閾値</dt>
           <dd className="font-medium">
-            {card.alert_threshold_pct ? `${card.alert_threshold_pct}%` : "全体設定に従う（15%）"}
+            {card.alert_threshold_pct
+              ? `${card.alert_threshold_pct}%`
+              : `全体設定に従う（${ctx.settings?.["deal.rules"].default_threshold_pct ?? "—"}%）`}
           </dd>
         </div>
         <div>

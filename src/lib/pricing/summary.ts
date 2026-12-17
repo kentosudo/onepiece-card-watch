@@ -1,0 +1,100 @@
+import { computeEffectivePrice, type EffectivePrice, type FxRates, type PricedListing } from "./effective";
+import { addDays, dailyMinimums, judgeDeal, marketLevel, marketPrice, type DailyPrice, type DealRank, type MarketLevel } from "./market";
+import type { CostSettings } from "./settings";
+
+export type SummaryListing = PricedListing & { id: string; status: string; is_excluded: boolean };
+
+export type ListingEvaluation = {
+  effective: EffectivePrice;
+  marketJpy: number | null; // この出品を除いた相場
+  rank: DealRank;
+  discountPct: number | null;
+};
+
+export type CardSummary = {
+  cheapest: { listingId: string; totalJpy: number; site: string } | null;
+  marketJpy: number | null; // 「これは別物」以外の全出品で見た相場
+  daysUsed: number;
+  level: MarketLevel | null;
+  /** カードの中で一番お得な出品の判定 */
+  bestRank: DealRank;
+  bestDiscountPct: number | null;
+  thresholdPct: number;
+};
+
+/** カード1枚分の出品を評価する（実質支払額・自分を除いた相場・お得判定） */
+export function evaluateCard(input: {
+  listings: SummaryListing[];
+  daily: DailyPrice[];
+  excludedIds: ReadonlySet<string>;
+  settings: CostSettings;
+  fx: FxRates;
+  thresholdPct: number | null;
+  today: string;
+  withLevel?: boolean;
+}): { evaluations: Map<string, ListingEvaluation>; summary: CardSummary } {
+  const rules = input.settings["deal.rules"];
+  const thresholdPct = input.thresholdPct ?? rules.default_threshold_pct;
+  const evaluations = new Map<string, ListingEvaluation>();
+  let cheapest: CardSummary["cheapest"] = null;
+  let bestRank: DealRank = null;
+  let bestDiscountPct: number | null = null;
+
+  for (const l of input.listings) {
+    const effective = computeEffectivePrice(l, input.fx, input.settings);
+    const exclude = new Set(input.excludedIds);
+    exclude.add(l.id);
+    const m = marketPrice(input.daily, input.today, { days: rules.market_days, minDays: rules.min_days, exclude });
+    const counted = l.status === "active" && !l.is_excluded && effective.totalJpy !== null;
+    const deal = counted
+      ? judgeDeal(effective.totalJpy!, m.priceJpy, thresholdPct, rules.great_multiplier)
+      : { rank: null, discountPct: null };
+    evaluations.set(l.id, { effective, marketJpy: m.priceJpy, ...deal });
+
+    if (counted) {
+      if (!cheapest || effective.totalJpy! < cheapest.totalJpy) {
+        cheapest = { listingId: l.id, totalJpy: effective.totalJpy!, site: l.site };
+      }
+      if (deal.discountPct !== null && (bestDiscountPct === null || deal.discountPct > bestDiscountPct)) {
+        bestDiscountPct = deal.discountPct;
+        bestRank = deal.rank;
+      }
+    }
+  }
+
+  const overall = marketPrice(input.daily, input.today, {
+    days: rules.market_days,
+    minDays: rules.min_days,
+    exclude: input.excludedIds,
+  });
+  const level = input.withLevel
+    ? marketLevel(input.daily, input.today, {
+        marketDays: rules.market_days,
+        minDays: rules.min_days,
+        levelDays: rules.level_days,
+        changeDays: rules.change_days,
+        exclude: input.excludedIds,
+      })
+    : null;
+
+  return {
+    evaluations,
+    summary: { cheapest, marketJpy: overall.priceJpy, daysUsed: overall.daysUsed, level, bestRank, bestDiscountPct, thresholdPct },
+  };
+}
+
+/** グラフ用: 日ごとの最安値（データのない日は null） */
+export function dailySeries(
+  daily: DailyPrice[],
+  excludedIds: ReadonlySet<string>,
+  today: string,
+  days: number,
+): { date: string; minJpy: number | null }[] {
+  const mins = dailyMinimums(daily, excludedIds);
+  const out: { date: string; minJpy: number | null }[] = [];
+  for (let i = days - 1; i >= 0; i--) {
+    const date = addDays(today, -i);
+    out.push({ date, minJpy: mins.get(date) ?? null });
+  }
+  return out;
+}

@@ -8,7 +8,9 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
-    "fetch:ebay": "node --env-file-if-exists=.env.local --import tsx scripts/fetch-ebay.ts"
+    "fetch:ebay": "node --env-file-if-exists=.env.local --import tsx scripts/fetch-ebay.ts",
+    "fetch:fx": "node --env-file-if-exists=.env.local --import tsx scripts/fetch-fx.ts",
+    "record:daily": "node --env-file-if-exists=.env.local --import tsx scripts/record-daily-prices.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -21,6 +23,7 @@
     "papaparse": "^5.7.2",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "recharts": "^3.11.3",
     "shadcn": "^4.24.1",
     "tw-animate-css": "^1.5.0",
     "zod": "^4.6.7"
