@@ -27,7 +27,7 @@ export function lineRecipient(settings: Map<string, unknown>): string | null {
 }
 
 export type NotifyCard = { id: string; user_id: string; game_id: string; name: string; card_number: string; variant: string; image_url: string | null; alert_threshold_pct: number | null };
-type ListingRow = SummaryListing & { card_id: string; url: string; image_url: string | null };
+type ListingRow = SummaryListing & { card_id: string; url: string; image_url: string | null; last_seen_at: string };
 
 export async function latestFx(db: SupabaseClient) {
   const { data } = await db.from("fx_rates").select("date, base, rate").eq("quote", "JPY").order("date", { ascending: false }).limit(100);
@@ -62,10 +62,12 @@ export async function runNotifyForUser(db: SupabaseClient, userId: string, gameI
   const today = toJstDate(now);
   const fx = await latestFx(db);
   const rules = cost["deal.rules"];
+  const snkMail = settingsMap.get("snkrdunk.mail") as { notify_max_age_minutes?: number } | undefined;
+  const snkrdunkMaxAgeMin = snkMail?.notify_max_age_minutes ?? 60;
 
   const listings = await selectAll<ListingRow>((a, b) =>
     db.from("listings")
-      .select("id, card_id, site, url, image_url, price, currency, shipping_cost, shipping_currency, import_charges, import_charges_currency, status, is_excluded, status_changed_at")
+      .select("id, card_id, site, url, image_url, price, currency, shipping_cost, shipping_currency, import_charges, import_charges_currency, status, is_excluded, status_changed_at, last_seen_at")
       .eq("user_id", userId).eq("game_id", gameId).or(activeOrRecentSoldFilter(now)).order("id").range(a, b),
   );
   const daily = await selectAll<{ listing_id: string; card_id: string; date: string; total_jpy: number }>((a, b) =>
@@ -83,6 +85,7 @@ export async function runNotifyForUser(db: SupabaseClient, userId: string, gameI
     const cardDaily: DailyPrice[] = daily.filter((d) => d.card_id === card.id).map((d) => ({ listingId: d.listing_id, date: d.date, totalJpy: d.total_jpy }));
     const { evaluations } = evaluateCard({ listings: cardListings, daily: cardDaily, excludedIds: excluded, settings: cost, fx, thresholdPct: card.alert_threshold_pct, today });
     for (const l of cardListings) {
+      if (isStaleMailListing(l, snkrdunkMaxAgeMin, now)) continue; // 古いお知らせメールの出品は通知しない（もう売れている可能性が高い）
       const ev = evaluations.get(l.id);
       if (!ev?.rank || ev.effective.totalJpy === null || ev.marketJpy === null || ev.discountPct === null) continue;
       candidates.push({
@@ -149,3 +152,9 @@ export async function runNotifyForUser(db: SupabaseClient, userId: string, gameI
   throw new Error(`LINE に送れませんでした: ${summary}`);
 }
 
+
+/** スニダンのお知らせメールから取り込んだ出品で、メールが maxAgeMin 分より古いものは通知しない */
+export function isStaleMailListing(l: { site: string; last_seen_at: string }, maxAgeMin: number, now: Date): boolean {
+  if (l.site !== "snkrdunk") return false;
+  return now.getTime() - new Date(l.last_seen_at).getTime() > maxAgeMin * 60e3;
+}

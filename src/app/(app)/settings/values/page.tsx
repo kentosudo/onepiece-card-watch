@@ -35,6 +35,7 @@ const LABELS: Record<string, string> = {
   change_days: "変化を比べる日数",
   market_mode: "相場の決め方（sold_lowest = 売れた価格の最安値 / lowest_now = 3サイトの今の最安値 / median = 日次最安値の中央値）",
   sold_days: "売れた価格を見る日数",
+  notify_max_age_minutes: "この分数より古いメールの出品は通知しない",
   sold_enabled: "売り切れ（売れた価格）も読む",
   card_fx_fee_pct: "カードの海外利用手数料（%）",
   default_shipping_usd: "送料が不明なときの目安（USD・空欄なら計算しない）",

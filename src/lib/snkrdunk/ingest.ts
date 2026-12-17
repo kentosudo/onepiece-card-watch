@@ -88,7 +88,7 @@ export async function ingestSnkrdunkMails(
       const { data, error: e } = await db.from("listings").insert({
         user_id: userId, game_id: gameId, card_id: card.id, site: "snkrdunk", external_id: parsed.externalId,
         url: parsed.url, title: parsed.itemName + (parsed.condition ? ` ${parsed.condition}` : ""), price: parsed.priceJpy, currency: "JPY",
-        item_country: "JP", first_seen_at: seenAt, last_seen_at: now,
+        item_country: "JP", first_seen_at: seenAt, last_seen_at: seenAt,
       }).select("id").single();
       if (e) {
         results.push({ id: m.id, result: "skipped", reason: `保存できませんでした: ${e.message}` });
@@ -99,7 +99,8 @@ export async function ingestSnkrdunkMails(
       results.push({ id: m.id, result: "saved", card: card.card_number, priceJpy: parsed.priceJpy });
     } else {
       listingId = old.id;
-      const update: Record<string, unknown> = { last_seen_at: now };
+      // スニダンはメールの届いた時刻を「最後に見た時刻」にする（古いメールを新しい出品と間違えないため）
+      const update: Record<string, unknown> = { last_seen_at: seenAt };
       if (old.status !== "active") Object.assign(update, { status: "active", status_changed_at: now });
       if (Number(old.price) !== parsed.priceJpy) {
         Object.assign(update, { price: parsed.priceJpy, price_changed_at: now });
