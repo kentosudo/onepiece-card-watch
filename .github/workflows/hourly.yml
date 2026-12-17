@@ -1,0 +1,49 @@
+# 1時間ごと: eBay の取得 → 日次価格の記録 → お得な出品の LINE 通知
+# 時刻は UTC。混雑する毎時0分を避けて7分に動かす（GitHub の混雑で遅れることがある）
+name: 1時間ごとの取得と通知
+
+on:
+  schedule:
+    - cron: "7 * * * *"
+  workflow_dispatch: # Actions の画面から手動でも動かせる
+
+permissions:
+  contents: read
+
+# 前の実行が終わっていなければ、次は待つ（同時に2つ動かさない）
+concurrency:
+  group: fetch-and-notify
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+      EBAY_CLIENT_ID: ${{ secrets.EBAY_CLIENT_ID }}
+      EBAY_CLIENT_SECRET: ${{ secrets.EBAY_CLIENT_SECRET }}
+      LINE_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
+      LINE_TO_USER_ID: ${{ secrets.LINE_TO_USER_ID }}
+      APP_URL: https://onepiece-card-watch.vercel.app
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+
+      - name: eBay の出品を取得
+        # eBay のキーがまだ登録されていなければ飛ばす
+        if: env.EBAY_CLIENT_ID != '' && env.EBAY_CLIENT_SECRET != ''
+        run: npm run fetch:ebay
+
+      - name: 日次価格を記録
+        if: always()
+        run: npm run record:daily
+
+      - name: お得な出品を LINE で通知
+        if: always()
+        run: npm run notify

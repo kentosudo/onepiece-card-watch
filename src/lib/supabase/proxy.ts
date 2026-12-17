@@ -2,7 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 // ログイン不要で開けるパス
-const PUBLIC_PATHS = ["/login"];
+const PUBLIC_PATHS = ["/login", "/api/line/webhook"]; // Webhook は署名で本物か確かめる
 
 // すべてのリクエストの前に動き、ログイン状態を確認・更新する。
 // ログインしていなければ /login へ移動させる。

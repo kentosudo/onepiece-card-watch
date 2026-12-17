@@ -16,7 +16,7 @@ export type SettingRow = {
   updated_at: string;
 };
 
-type Field = { name: string; kind: "number" | "text" | "list" | "json"; value: string };
+type Field = { name: string; kind: "number" | "text" | "boolean" | "list" | "json"; value: string };
 
 /** 値の形に合わせて入力欄を作る（数字 → 数字欄、文字の並び → 1行ずつ、ほか → JSON） */
 function toFields(value: unknown): Field[] {
@@ -26,10 +26,10 @@ function toFields(value: unknown): Field[] {
   if (typeof value === "string") return [{ name: "", kind: "text", value }];
   if (value && typeof value === "object" && !Array.isArray(value)) {
     const entries = Object.entries(value as Record<string, unknown>);
-    if (entries.every(([, v]) => v === null || typeof v === "number" || typeof v === "string")) {
+    if (entries.every(([, v]) => v === null || ["number", "string", "boolean"].includes(typeof v))) {
       return entries.map(([k, v]) => ({
         name: k,
-        kind: typeof v === "string" ? "text" : "number",
+        kind: typeof v === "string" ? "text" : typeof v === "boolean" ? "boolean" : "number",
         value: v === null ? "" : String(v),
       }));
     }
@@ -47,6 +47,7 @@ function fromFields(fields: Field[]): string {
   const obj: Record<string, unknown> = {};
   for (const f of fields) {
     if (f.kind === "number") obj[f.name] = f.value.trim() === "" ? null : Number(f.value);
+    else if (f.kind === "boolean") obj[f.name] = f.value === "true";
     else obj[f.name] = f.value;
   }
   return JSON.stringify(obj);
@@ -96,12 +97,22 @@ export function SettingEditor({ row, labels }: { row: SettingRow; labels: Record
           const update = (v: string) => setFields((prev) => prev.map((p, j) => (j === i ? { ...p, value: v } : p)));
           return (
             <div key={id} className="space-y-1">
-              {f.name && (
+              {f.kind === "boolean" ? (
+                <label className="flex min-h-11 items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={f.value === "true"}
+                    onChange={(e) => update(e.target.checked ? "true" : "false")}
+                    className="size-5"
+                  />
+                  {(labels[f.name] ?? f.name).replace(/（true \/ false）/, "")}
+                </label>
+              ) : f.name && (
                 <label htmlFor={id} className="text-xs font-medium">
                   {labels[f.name] ?? f.name}
                 </label>
               )}
-              {f.kind === "number" ? (
+              {f.kind === "boolean" ? null : f.kind === "number" ? (
                 <Input id={id} inputMode="decimal" value={f.value} onChange={(e) => update(e.target.value)} className="h-11 text-base" />
               ) : f.kind === "text" ? (
                 <Input id={id} value={f.value} onChange={(e) => update(e.target.value)} className="h-11 text-base" />

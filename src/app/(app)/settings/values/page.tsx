@@ -7,6 +7,7 @@ import { SettingEditor, type SettingRow } from "./setting-editor";
 // 設定ごとの見出し（並び順もこの順）
 const TITLES: Record<string, string> = {
   "deal.rules": "お得判定のルール",
+  "notify.line": "LINE 通知",
   "cost.ebay": "eBay で買うときの費用",
   "cost.import_tax": "輸入の関税・消費税（見積もり）",
   "cost.snkrdunk": "スニダンで買うときの費用",
@@ -19,6 +20,7 @@ const TITLES: Record<string, string> = {
   "match.variant_priority": "バージョンの優先順",
   "ebay.search": "eBay の検索条件",
   "fx.source": "為替レートの取得先",
+  "notify.line_user_id": "LINE 通知の送り先（自動で登録）",
 };
 
 // 入力欄の名前（英語のキーを日本語に）
@@ -49,6 +51,14 @@ const LABELS: Record<string, string> = {
   page_size: "1ページの件数",
   max_pages: "最大ページ数",
   query_template: "検索語のひな形",
+  enabled: "通知する（true / false）",
+  quiet_start_hour: "通知しない時間の開始（時）",
+  quiet_end_hour: "通知しない時間の終わり（時）",
+  daily_message_cap: "1日に送る上限（通）",
+  monthly_message_limit: "1か月に送る上限（通）",
+  max_items_per_message: "1通にのせる出品の上限（件・最大12）",
+  renotify_drop_pct: "同じ出品を再通知する値下がり（%）",
+  alert_cooldown_hours: "同じエラー通知の間隔（時間）",
   provider: "提供元",
   url: "URL",
 };

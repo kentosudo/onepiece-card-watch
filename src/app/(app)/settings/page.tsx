@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { logout } from "@/app/login/actions";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { LineSection } from "./line-section";
 
 async function AccountEmail() {
   const supabase = await createClient();
@@ -38,7 +39,9 @@ export default function SettingsPage() {
         <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
       </Link>
 
-      <p className="text-sm text-muted-foreground">LINE通知と取得状況の設定は、今後のフェーズで追加します。</p>
+      <Suspense fallback={<Skeleton className="h-40 w-full rounded-2xl" />}>
+        <LineSection />
+      </Suspense>
     </div>
   );
 }

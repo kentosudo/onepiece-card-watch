@@ -11,6 +11,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { EbayClient, EbayError, type EbayItemSummary } from "../src/lib/ebay/client";
 import { normalizeEbayItem, type NormalizedListing } from "../src/lib/ebay/normalize";
 import { matchTitle, type MatchCard, type MatchRules } from "../src/lib/matching/title";
+import { sendAlert } from "./lib/common";
 
 type Card = MatchCard & { user_id: string; game_id: string; name: string };
 type SearchSettings = {
@@ -148,6 +149,15 @@ async function runForUser(db: SupabaseClient, userId: string, gameId: string, ca
           ? e.message
           : String(e);
     console.error("取得を中止しました:", message);
+    if (!DRY_RUN) {
+      const hint =
+        e instanceof EbayError && (e.status === 401 || e.status === 403)
+          ? "（キーが正しくないか、利用が許可されていない可能性があります）"
+          : e instanceof EbayError && e.status === 429
+            ? "（呼び出し回数の上限に達した可能性があります）"
+            : "";
+      await sendAlert(db, userId, gameId, `eBay の取得を中止しました${hint}\n${(message ?? "").slice(0, 300)}`);
+    }
   }
 
   if (!DRY_RUN && runId !== null) {
