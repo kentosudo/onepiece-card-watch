@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { getCard } from "@/lib/cards/queries";
 import { listListingsForCard } from "@/lib/listings/queries";
+import { pickListingImage } from "@/lib/listings/image";
 import { loadDailyPrices, loadExcludedListingIds, loadPricingContext } from "@/lib/pricing/queries";
 import { dailySeries, evaluateCard } from "@/lib/pricing/summary";
 import { PriceSummary } from "@/components/pricing/price-summary";
@@ -42,7 +43,10 @@ async function CardDetail({ params }: { params: Promise<{ id: string }> }) {
   return (
     <div className="space-y-6">
       <div className="flex gap-4">
-        <CardThumb src={card.image_url} alt={card.name} className="h-32 w-[92px]" />
+        <div className="shrink-0 space-y-1">
+          <CardThumb src={card.image_url ?? pickListingImage(listings, result?.summary.cheapest?.listingId)} alt={card.name} className="h-32 w-[92px]" />
+          {!card.image_url && pickListingImage(listings) && <p className="w-[92px] text-center text-[10px] text-muted-foreground">出品の写真</p>}
+        </div>
         <div className="min-w-0 space-y-2">
           <h1 className="text-xl font-bold leading-snug">{card.name}</h1>
           <p className="text-sm text-muted-foreground">

@@ -21,7 +21,8 @@
 - eBay: eBay.com（US）のみ／日本へ発送可のみ／即決（FIXED_PRICE）のみ。Browse API（Client Credentials）
 - メルカリ・スニダン: ログインしない・各カード3時間に1回程度・リクエスト間5秒以上・CAPTCHA回避やIP偽装はしない・
   ブロック検知で停止してログとLINE通知。サイトごとのアダプターに分離。フェーズ6冒頭で1件だけ取得テスト
-- 相場 = 直近7日の日次最安値の中央値（判定対象の出品自身は除く・3日分未満は判定しない）
+- 相場 = eBay・メルカリ・スニダンの「今の最安値」（判定対象の出品自身は除く）。2026-12-18 Kento の指定で変更。
+  設定 `deal.rules.market_mode`（lowest_now / median = 旧方式の7日中央値）で切り替え可
 - 手取り見込みのデフォルト売却先: スニダン
 - URL: 無料の vercel.app
 - ワイヤーフレーム承認済み: https://claude.ai/artifact/NARUZW9v9NEFuqR1RSk3nD
@@ -48,7 +49,11 @@
   画面の「設定 → 手数料・判定の設定」で変更できる。計算は `src/lib/pricing/`（数値はコードに持たず設定から読む）
 - 取得の順番: 各サイトの取得 → `npm run record:daily`（日次価格の記録）→ `npm run notify`（LINE 通知）。為替は `npm run fetch:fx` を1日1回
 - メルカリ: `npm run fetch:mercari`（Playwright・ログインなし・5秒以上・3時間で1周）。海外からは US$ 表示 → 為替で円に戻す（所在地は偽らない）
-- スニダン: 利用規約でスクレイピング禁止のため自動取得しない（お知らせメールを読む案を検討中）
+- スニダン: 利用規約でスクレイピング禁止のためサイトには一切アクセスしない。Gmail の「お気に入りが出品/値下げされました」メールを
+  Google Apps Script（`tools/snkrdunk-gmail.gs`、合言葉入りの実物は `private/`＝Git対象外）が10分ごとに `/api/snkrdunk/mail` へ送る。
+  金額はメールの数字だけ使う（リンク先は開かない）。取り込み時にカード名をスニダンの正式名称（「…[番号]」まで）にそろえる
+- カード画像がないときは、そのカードの出品写真（最安値の出品を優先）を表示（`src/lib/listings/image.ts`）
+- PSA の公式サイトは自動アクセスを拒否（403）。PSA 画像を使うなら公式 Public API（要トークン・鑑定番号が必要）を Kento の了承後に検討
 - 画面の色は localStorage `theme`（layout.tsx の next/script と `src/components/theme-switcher.tsx`）
 - `.next` に「 2」付きの重複ファイル（iCloud 同期）ができて tsc が壊れたら `find .next -name "* 2*" -prune -exec rm -rf {} +`
 - Vercel の再デプロイは画面だと本人確認コードが要る → 空コミットを push する

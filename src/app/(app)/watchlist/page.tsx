@@ -5,6 +5,7 @@ import { listCards } from "@/lib/cards/queries";
 import { listActiveListings } from "@/lib/listings/queries";
 import { loadDailyPrices, loadExcludedListingIds, loadPricingContext } from "@/lib/pricing/queries";
 import { evaluateCard } from "@/lib/pricing/summary";
+import { pickListingImage } from "@/lib/listings/image";
 import type { CardPriceInfo } from "./watchlist-view";
 import { EmptyState } from "@/components/empty-state";
 import { buttonVariants } from "@/components/ui/button";
@@ -41,6 +42,9 @@ async function WatchlistContent() {
   }
 
   const prices: Record<string, CardPriceInfo> = {};
+  for (const c of cards) {
+    prices[c.id] = { imageUrl: pickListingImage(listings.filter((l) => l.card_id === c.id)), cheapestJpy: null, marketJpy: null, rank: null, discountPct: null };
+  }
   if (ctx.settings) {
     const daily = await loadDailyPrices({ days: ctx.settings["deal.rules"].market_days, today: ctx.today });
     for (const c of cards) {
@@ -54,8 +58,9 @@ async function WatchlistContent() {
         today: ctx.today,
       });
       prices[c.id] = {
+        imageUrl: pickListingImage(listings.filter((l) => l.card_id === c.id), summary.cheapest?.listingId),
         cheapestJpy: summary.cheapest?.totalJpy ?? null,
-        marketJpy: summary.marketJpy,
+        marketJpy: summary.marketMode === "lowest_now" ? null : summary.marketJpy,
         rank: summary.bestRank,
         discountPct: summary.bestDiscountPct,
       };
@@ -67,7 +72,7 @@ async function WatchlistContent() {
       <FetchStatus />
       <WatchlistView cards={cards} prices={prices} />
       <p className="text-xs text-muted-foreground">
-        最安値は送料・手数料・関税などを含めた実質の金額（円）です。相場は記録が3日分たまると出ます。
+        最安値は送料・手数料・関税などを含めた実質の金額（円）です。相場は eBay・メルカリ・スニダンの今の最安値です。
       </p>
     </>
   );

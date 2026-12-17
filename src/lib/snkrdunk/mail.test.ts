@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseSnkrdunkMail } from "./mail";
+import { parseSnkrdunkMail, snkrdunkDisplayName } from "./mail";
 
 const listedBody = `NoName様
 
@@ -41,5 +41,10 @@ describe("スニダンのお知らせメール", () => {
 
   it("自分の出品の最安値更新など、ほかのメールは読まない", () => {
     expect(parseSnkrdunkMail("【SNKRDUNK】あなたが出品している商品の最安値が¥99,000に更新されました。", "■ 商品情報\n・x\n・現在の最安値出品：¥99000")).toBeNull();
+  });
+
+  it("表示名は「…[番号]」までにする", () => {
+    expect(snkrdunkDisplayName("ウタ SEC-SP (コミパラ) [EB03-061](エクストラブースター「ワンピース ヒロインズエディション」)")).toBe("ウタ SEC-SP (コミパラ) [EB03-061]");
+    expect(snkrdunkDisplayName("ロロノア・ゾロ L [OP01-001] (週刊少年ジャンプ)")).toBe("ロロノア・ゾロ L [OP01-001]");
   });
 });

@@ -109,7 +109,7 @@ async function PortfolioContent() {
         </dl>
         {s.valuedCount < s.holdingCount && (
           <p className="text-xs text-muted-foreground">
-            所有 {s.holdingCount}枚のうち {s.holdingCount - s.valuedCount}枚は相場がまだないため、評価額・含み損益に入っていません（相場は記録が3日分たまると出ます）。
+            所有 {s.holdingCount}枚のうち {s.holdingCount - s.valuedCount}枚は相場がまだないため、評価額・含み損益に入っていません（販売中の出品が見つかると出ます）。
           </p>
         )}
         <p className="text-xs text-muted-foreground">手数料などの数値は設定値（要確認）です。売却先は「手数料・判定の設定」で変えられます。</p>

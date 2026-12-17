@@ -25,9 +25,17 @@ export function PriceSummary({ summary, minDays }: { summary: CardSummary; minDa
           </div>
         </div>
         <div>
-          <p className="text-xs text-muted-foreground">相場（直近7日の中央値）</p>
+          <p className="text-xs text-muted-foreground">
+            {summary.marketMode === "lowest_now" ? "相場（3サイトの今の最安値）" : "相場（直近7日の中央値）"}
+          </p>
           <p className="text-2xl font-bold">{formatYen(summary.marketJpy)}</p>
-          {summary.marketJpy === null && (
+          {summary.marketMode === "lowest_now" && summary.marketJpy !== null && (
+            <p className="text-[11px] text-muted-foreground">新しい出品は、それ以外の最安値と比べて判定します</p>
+          )}
+          {summary.marketMode === "lowest_now" && summary.marketJpy === null && (
+            <p className="text-[11px] text-muted-foreground">販売中の出品がまだありません</p>
+          )}
+          {summary.marketMode !== "lowest_now" && summary.marketJpy === null && (
             <p className="text-[11px] text-muted-foreground">
               記録が{minDays}日分たまると出ます（いま{summary.daysUsed}日分）
             </p>

@@ -9,7 +9,7 @@ import { runNotifyForUser, latestFx, loadSettingsMap, type NotifyCard } from "..
 import { computeEffectivePrice } from "../pricing/effective";
 import { toJstDate } from "../pricing/market";
 import { parseCostSettings } from "../pricing/settings";
-import { parseSnkrdunkMail } from "./mail";
+import { parseSnkrdunkMail, snkrdunkDisplayName } from "./mail";
 
 export type IncomingMail = { id: string; subject: string; body: string; date?: string };
 export type MailResult = { id: string; result: "saved" | "updated" | "skipped"; reason?: string; card?: string; priceJpy?: number };
@@ -72,6 +72,12 @@ export async function ingestSnkrdunkMails(
       continue;
     }
     const card = cards.find((c) => c.id === match.cardId)!;
+    // カード名をスニダンの正式名称にそろえる
+    const officialName = snkrdunkDisplayName(parsed.itemName);
+    if (officialName && card.name !== officialName) {
+      await db.from("cards").update({ name: officialName }).eq("id", card.id).eq("user_id", userId);
+      card.name = officialName;
+    }
     const now = new Date().toISOString();
     const seenAt = m.date && !Number.isNaN(Date.parse(m.date)) ? new Date(m.date).toISOString() : now;
 

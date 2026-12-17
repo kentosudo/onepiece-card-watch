@@ -31,6 +31,8 @@ export const costSettingsSchema = z.object({
     min_days: z.number().int().min(1),
     level_days: z.number().int().min(1),
     change_days: z.number().int().min(1),
+    /** 相場の決め方: lowest_now = 3サイトの今の最安値（判定する出品自身は除く）/ median = 直近の日次最安値の中央値 */
+    market_mode: z.enum(["lowest_now", "median"]).default("median"),
   }),
 });
 

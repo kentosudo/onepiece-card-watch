@@ -33,6 +33,7 @@ const LABELS: Record<string, string> = {
   min_days: "判定に必要な最低日数",
   level_days: "相場の位置を見る期間（日）",
   change_days: "変化を比べる日数",
+  market_mode: "相場の決め方（lowest_now = 3サイトの今の最安値 / median = 直近の日次最安値の中央値）",
   card_fx_fee_pct: "カードの海外利用手数料（%）",
   default_shipping_usd: "送料が不明なときの目安（USD・空欄なら計算しない）",
   taxable_ratio: "課税価格にする割合（0〜1）",

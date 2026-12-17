@@ -40,3 +40,9 @@ export function parseSnkrdunkMail(subject: string, body: string): SnkrdunkMail |
 
   return { kind, title: [itemName, condition].filter(Boolean).join(" "), itemName, condition, priceJpy, url, externalId };
 }
+
+/** スニダンの表示名（例「ウタ SEC-SP (コミパラ) [EB03-061]」）。後ろの「(ブースターパック「…」)」は外す */
+export function snkrdunkDisplayName(itemName: string): string {
+  const m = /^(.*\[[A-Z]+\d*-\d{3}\])/.exec(itemName.trim());
+  return (m ? m[1] : itemName).trim();
+}

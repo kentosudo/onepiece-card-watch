@@ -12,6 +12,8 @@ import type { DealRank } from "@/lib/pricing/market";
 type Filter = "all" | "deal" | "review" | "paused";
 
 export type CardPriceInfo = {
+  /** カード画像がないときに使う、実際の出品写真 */
+  imageUrl?: string | null;
   cheapestJpy: number | null;
   marketJpy: number | null;
   rank: DealRank;
@@ -84,7 +86,7 @@ export function WatchlistView({ cards, prices }: { cards: Card[]; prices: Record
           {shown.map((c) => (
             <li key={c.id}>
               <Link href={`/cards/${c.id}`} className="flex items-center gap-3 px-3 py-3 active:bg-muted">
-                <CardThumb src={c.image_url} alt="" className="h-[62px] w-11" />
+                <CardThumb src={c.image_url ?? prices[c.id]?.imageUrl ?? null} alt="" className="h-[62px] w-11" />
                 <div className="min-w-0 flex-1 space-y-0.5">
                   <p className={"line-clamp-2 break-words font-medium leading-snug " + (c.is_active ? "" : "text-muted-foreground")}>{c.name}</p>
                   <p className="truncate text-xs text-muted-foreground">

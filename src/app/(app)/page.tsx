@@ -25,7 +25,7 @@ async function DealList() {
       <EmptyState
         icon={<Sparkles />}
         title="まだお得な出品はありません"
-        description="まずはウォッチリストに監視したいカードを登録しましょう。相場のデータが3日分たまると、お得な出品がここに並びます。"
+        description="まずはウォッチリストに監視したいカードを登録しましょう。出品が見つかると、3サイトの最安値と比べてお得な出品がここに並びます。"
         action={
           <Link href="/watchlist" className={buttonVariants({ className: "mt-2 h-11 px-5 text-base" })}>
             カードを登録する
@@ -73,7 +73,7 @@ async function DealList() {
       <EmptyState
         icon={<Sparkles />}
         title="いまお得な出品はありません"
-        description="相場より安い出品が見つかると、ここにお得な順で並びます。相場は価格の記録が3日分たまると計算されます。"
+        description="相場より安い出品が見つかると、ここにお得な順で並びます。相場は eBay・メルカリ・スニダンの今の最安値（その出品自身は除く）です。"
         action={
           <Link href="/watchlist" className={buttonVariants({ variant: "outline", className: "mt-2 h-11 px-5 text-base" })}>
             ウォッチリストを見る

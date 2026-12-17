@@ -8,7 +8,7 @@ const S: CostSettings = {
   "cost.import_tax": { taxable_ratio: 0.6, exempt_limit_jpy: 10000, duty_pct: 0, consumption_tax_pct: 10, handling_fee_jpy: 0 },
   "cost.mercari": { payment_fee_jpy: 0, default_shipping_jpy: 0 },
   "cost.snkrdunk": { buyer_fee_pct: 0, shipping_jpy: 0 },
-  "deal.rules": { default_threshold_pct: 15, great_multiplier: 2, market_days: 7, min_days: 3, level_days: 90, change_days: 30 },
+  "deal.rules": { default_threshold_pct: 15, great_multiplier: 2, market_days: 7, min_days: 3, level_days: 90, change_days: 30, market_mode: "median" },
 };
 const TODAY = "2026-12-18";
 const jpy = (id: string, price: number, extra: Partial<SummaryListing> = {}): SummaryListing => ({
@@ -55,3 +55,33 @@ describe("カードの評価", () => {
     expect(s[0].minJpy).toBeNull();
   });
 });
+
+describe("相場 = 3サイトの今の最安値（lowest_now）", () => {
+  const L: CostSettings = { ...S, "deal.rules": { ...S["deal.rules"], market_mode: "lowest_now" } };
+  const run = (listings: SummaryListing[]) =>
+    evaluateCard({ listings, daily: [], excludedIds: new Set(), settings: L, fx: {}, thresholdPct: null, today: TODAY });
+
+  it("各出品は「自分以外の今の最安値」と比べる。記録の日数が足りなくても判定できる", () => {
+    const { evaluations, summary } = run([
+      jpy("eb", 120000, { site: "ebay" }),
+      jpy("me", 100000, { site: "mercari" }),
+      jpy("sn", 80000),
+    ]);
+    expect(evaluations.get("sn")!.marketJpy).toBe(100000);
+    expect(evaluations.get("sn")!.rank).toBe("good");
+    expect(evaluations.get("me")!.marketJpy).toBe(80000);
+    expect(evaluations.get("me")!.rank).toBeNull();
+    expect(summary.marketJpy).toBe(80000);
+  });
+
+  it("売り切れ・別物は相場に使わない。比べる相手がいなければ判定しない", () => {
+    const { evaluations } = run([
+      jpy("sold", 50000, { status: "removed" }),
+      jpy("fake", 10000, { is_excluded: true }),
+      jpy("only", 90000),
+    ]);
+    expect(evaluations.get("only")!.marketJpy).toBeNull();
+    expect(evaluations.get("only")!.rank).toBeNull();
+  });
+});
+
