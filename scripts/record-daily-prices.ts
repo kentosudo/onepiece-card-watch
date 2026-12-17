@@ -9,6 +9,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { computeEffectivePrice, type FxRates, type PricedListing } from "../src/lib/pricing/effective";
 import { toJstDate } from "../src/lib/pricing/market";
 import { COST_SETTING_KEYS, parseCostSettings } from "../src/lib/pricing/settings";
+import { recordPortfolioSnapshots } from "./lib/portfolio-snapshot";
 
 const DRY_RUN = process.argv.includes("--dry-run");
 
@@ -45,12 +46,19 @@ async function main() {
   const fx = await latestFx(db);
   if (Object.keys(fx).length === 0) console.warn("為替レートがまだありません（先に npm run fetch:fx を動かしてください）");
 
-  const { data: listings, error } = await db
-    .from("listings")
-    .select("id, user_id, game_id, card_id, site, price, currency, shipping_cost, shipping_currency, import_charges, import_charges_currency")
-    .eq("status", "active");
-  if (error) throw new Error(`出品を読めませんでした: ${error.message}`);
-  const rows = (listings ?? []) as Row[];
+  // 1000件ずつ読む
+  const rows: Row[] = [];
+  for (let page = 0; page < 50; page++) {
+    const { data, error } = await db
+      .from("listings")
+      .select("id, user_id, game_id, card_id, site, price, currency, shipping_cost, shipping_currency, import_charges, import_charges_currency")
+      .eq("status", "active")
+      .order("id")
+      .range(page * 1000, page * 1000 + 999);
+    if (error) throw new Error(`出品を読めませんでした: ${error.message}`);
+    rows.push(...((data ?? []) as Row[]));
+    if (!data || data.length < 1000) break;
+  }
 
   // ユーザー・ゲームごとに設定を読んで計算する
   const groups = new Map<string, Row[]>();
@@ -109,6 +117,9 @@ async function main() {
     saved += upserts.length;
   }
   console.log(`${today}: ${saved}件を記録${DRY_RUN ? "（dry-run なので保存していません）" : ""}、計算できず ${skipped}件`);
+
+  // 所有カードの評価額（相場ベース）も1日1行記録する
+  await recordPortfolioSnapshots(db, fx, today, DRY_RUN);
 }
 
 main().catch((e) => {

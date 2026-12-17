@@ -33,6 +33,26 @@ export function parseYen(text: string): number | null {
   return Number.isFinite(v) && v > 0 ? v : null;
 }
 
+/**
+ * 表示価格を円にする。日本から見ると「¥」、海外（GitHub の実行環境は米国）から見ると
+ * メルカリが換算した「US$」で表示されるため、US$ はこちらの為替レートで円に戻す（目安・数%ずれることがある）。
+ * 所在地を偽って円表示にさせることはしない。
+ */
+export function parseMercariPrice(text: string, usdJpy: number | null): { jpy: number; converted: boolean } | null {
+  const yen = parseYen(text);
+  if (yen !== null) return { jpy: yen, converted: false };
+  const m = /US\$\s*([\d,]+(?:\.\d+)?)/.exec(text);
+  if (!m || !usdJpy) return null;
+  const usd = Number(m[1].replace(/,/g, ""));
+  return Number.isFinite(usd) && usd > 0 ? { jpy: Math.round(usd * usdJpy), converted: true } : null;
+}
+
+/** 換算した価格どうしの小さな差（為替の動き）は「値段が変わった」とみなさない */
+export function isPriceChanged(oldJpy: number, newJpy: number, converted: boolean, tolerancePct = 2): boolean {
+  if (!converted) return oldJpy !== newJpy;
+  return Math.abs(newJpy - oldJpy) / Math.max(1, oldJpy) * 100 > tolerancePct;
+}
+
 /** サムネイルの代替テキスト「〇〇のサムネイル」→ タイトル。なければ表示文字から金額を除いたもの */
 export function parseTitle(item: RawMercariItem): string {
   const fromAlt = item.alt?.replace(/のサムネイル$/, "").trim();
@@ -41,14 +61,16 @@ export function parseTitle(item: RawMercariItem): string {
 }
 
 /** 生の値 → 保存する形。メルカリの個人出品（/item/m…）だけを扱う */
-export function normalizeMercariItem(item: RawMercariItem): NormalizedListing | null {
+export function normalizeMercariItem(item: RawMercariItem, usdJpy: number | null = null): (NormalizedListing & { converted: boolean }) | null {
   const m = /^\/item\/(m\d+)/.exec(item.href);
   if (!m) return null; // ショップ出品などは対象外
-  if (/^\s*現在/.test(item.text)) return null; // オークション（入札中の価格）は即購入できないので対象外
-  const price = parseYen(item.text);
+  if (/^\s*(現在|Current)/i.test(item.text)) return null; // オークション（入札中の価格）は即購入できないので対象外
+  const parsed = parseMercariPrice(item.text, usdJpy);
   const title = parseTitle(item);
-  if (price === null || !title) return null;
+  if (parsed === null || !title) return null;
+  const price = parsed.jpy;
   return {
+    converted: parsed.converted,
     external_id: m[1],
     url: `https://jp.mercari.com/item/${m[1]}`,
     title,

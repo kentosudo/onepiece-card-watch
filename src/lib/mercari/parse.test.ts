@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildSearchUrl, detectBlock, inRotation, isGoneFromSearch, normalizeMercariItem, parseYen } from "./parse";
+import { buildSearchUrl, detectBlock, inRotation, isGoneFromSearch, isPriceChanged, normalizeMercariItem, parseMercariPrice, parseYen } from "./parse";
 
 const settings = { enabled: true, query_template: "{card_number} PSA10", sort: "price", order: "asc", wait_seconds: 6, rotation_hours: 3, max_items: 120 };
 
@@ -18,6 +18,19 @@ describe("メルカリの読み取り", () => {
     expect(parseYen("¥ 34,000 PSA10 ルフィ")).toBe(34000);
     expect(parseYen("￥98,000")).toBe(98000);
     expect(parseYen("価格なし")).toBeNull();
+  });
+
+  it("海外から見た US$ 表示は為替で円に戻す（為替がなければ読まない）", () => {
+    expect(parseMercariPrice("US$ 35,902.03 ルフィ", 160)).toEqual({ jpy: 5744325, converted: true });
+    expect(parseMercariPrice("¥ 34,000", 160)).toEqual({ jpy: 34000, converted: false });
+    expect(parseMercariPrice("US$ 100.00", null)).toBeNull();
+    expect(normalizeMercariItem({ href: "/item/m1", text: "US$ 100.00 PSA10 OP05-119", alt: null, img: null }, 150)?.price).toBe(15000);
+  });
+
+  it("換算した価格は2%以内の差を値下げ・値上げとみなさない", () => {
+    expect(isPriceChanged(100000, 101000, true)).toBe(false);
+    expect(isPriceChanged(100000, 95000, true)).toBe(true);
+    expect(isPriceChanged(100000, 100001, false)).toBe(true);
   });
 
   it("個人出品を保存の形にする（ショップ出品は対象外）", () => {

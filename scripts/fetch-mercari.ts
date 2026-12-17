@@ -17,6 +17,7 @@ import {
   detectBlock,
   inRotation,
   isGoneFromSearch,
+  isPriceChanged,
   normalizeMercariItem,
   type MercariSearchSettings,
   type RawMercariItem,
@@ -72,7 +73,7 @@ async function readSearch(page: Page, url: string, maxItems: number) {
 async function saveListings(
   db: SupabaseClient,
   card: Card,
-  list: NormalizedListing[],
+  list: (NormalizedListing & { converted: boolean })[],
   seen: { min: number; max: number } | null,
   order: string,
   reachedEnd: boolean,
@@ -92,9 +93,11 @@ async function saveListings(
     seenIds.add(l.external_id);
     const old = existing.get(l.external_id);
     if (!old) {
+      const { converted: _converted, ...row } = l;
+      void _converted;
       const { data, error: e } = await db
         .from("listings")
-        .insert({ ...l, user_id: card.user_id, game_id: card.game_id, card_id: card.id, site: "mercari" })
+        .insert({ ...row, user_id: card.user_id, game_id: card.game_id, card_id: card.id, site: "mercari" })
         .select("id")
         .single();
       if (e) throw new Error(`出品を保存できませんでした: ${e.message}`);
@@ -102,9 +105,10 @@ async function saveListings(
       created++;
       continue;
     }
-    const update: Record<string, unknown> = { title: l.title, image_url: l.image_url, price: l.price, last_seen_at: now };
+    const update: Record<string, unknown> = { title: l.title, image_url: l.image_url, last_seen_at: now };
     if (old.status !== "active") Object.assign(update, { status: "active", status_changed_at: now });
-    if (Number(old.price) !== l.price) {
+    if (isPriceChanged(Number(old.price), l.price, l.converted)) {
+      update.price = l.price;
       update.price_changed_at = now;
       await db.from("listing_prices").insert({ listing_id: old.id, user_id: card.user_id, price: l.price, currency: "JPY" });
     }
@@ -135,6 +139,9 @@ async function runForUser(db: SupabaseClient, userId: string, gameId: string, ca
     variantPriority: settings.get("match.variant_priority") as string[],
   };
   const waitMs = Math.max(MIN_WAIT_SECONDS, search.wait_seconds) * 1000;
+  // 海外から見ると US$ 表示になるため、円に戻すレート（一番新しい USD→JPY）
+  const { data: fxRow } = await db.from("fx_rates").select("rate").eq("base", "USD").eq("quote", "JPY").order("date", { ascending: false }).limit(1).maybeSingle();
+  const usdJpy = fxRow ? Number(fxRow.rate) : null;
 
   // カード番号ごとにまとめ、今回の順番の番号だけ見る
   const groups = new Map<string, Card[]>();
@@ -164,11 +171,11 @@ async function runForUser(db: SupabaseClient, userId: string, gameId: string, ca
       stats.pages++;
       stats.cards += candidates.length;
 
-      const matched = new Map<string, NormalizedListing[]>();
+      const matched = new Map<string, (NormalizedListing & { converted: boolean })[]>();
       const rejected: Record<string, number> = {};
       let seen: { min: number; max: number } | null = null;
       for (const raw of items) {
-        const n = normalizeMercariItem(raw);
+        const n = normalizeMercariItem(raw, usdJpy);
         if (!n) continue;
         seen = seen ? { min: Math.min(seen.min, n.price), max: Math.max(seen.max, n.price) } : { min: n.price, max: n.price };
         const r = matchTitle(n.title, candidates, rules);

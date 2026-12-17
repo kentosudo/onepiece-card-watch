@@ -110,6 +110,13 @@ async function CardDetail({ params }: { params: Promise<{ id: string }> }) {
         )}
       </dl>
 
+      <Link
+        href={`/portfolio/new?card=${card.id}`}
+        className={buttonVariants({ variant: "outline", className: "h-11 w-full text-base" })}
+      >
+        持っているカードとして登録（ポートフォリオ）
+      </Link>
+
       <div className="flex gap-3">
         <Link
           href={`/cards/${card.id}/edit`}

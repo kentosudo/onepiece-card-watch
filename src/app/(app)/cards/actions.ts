@@ -66,9 +66,15 @@ export async function updateCard(
   redirect(`/cards/${id}`);
 }
 
-export async function deleteCard(id: string) {
+export async function deleteCard(id: string): Promise<string | null> {
   const supabase = await createClient();
-  await supabase.from("cards").delete().eq("id", id);
+  const { error } = await supabase.from("cards").delete().eq("id", id);
+  if (error) {
+    // 23503 = ポートフォリオに所有記録があるカード（記録を守るため消せない）
+    return error.code === "23503"
+      ? "ポートフォリオに所有記録があるため削除できません。監視だけ止めたいときは、編集で「このカードを監視する」を外してください。"
+      : "削除できませんでした。時間をおいてもう一度お試しください";
+  }
   revalidatePath("/watchlist");
   redirect("/watchlist");
 }
