@@ -1,0 +1,52 @@
+# ワンピカード相場ウォッチ — プロジェクトルール
+
+ワンピースカードの「コミックパラレル × PSA10 × 日本語版」について、eBay・メルカリ・スニダンの出品を自動で集め、
+相場より安い出品をLINEで知らせ、所有カードの損益を管理する個人用Webアプリ。
+利用者は Kento（プログラミングほぼ未経験）1人。最重要は使いやすさ（スマホ縦画面優先・日本語UI）。
+
+新しい会話では、まず `docs/progress.md` を読んで続きから再開する。
+
+## 技術構成（変更するときは理由を説明して Kento の了承を取る）
+- 画面: Next.js（App Router）+ TypeScript + Tailwind CSS + shadcn/ui、Vercel（Hobby・無料）
+- DB・認証: Supabase（PostgreSQL / Supabase Auth メールリンク / Row Level Security）
+- 定期取得: GitHub Actions の schedule（cron）で Node.js/TypeScript スクリプト。Vercel cron は使わない
+- ブラウザ自動操作: Playwright（GitHub Actions 上）
+- グラフ: Recharts
+- 通知: LINE Messaging API のプッシュ（LINE Notify は終了済み）
+- 為替: Frankfurter など無料API、1日1回DB保存
+
+## 確定済みの方針（2026-12-18）
+- 対象は日本語版のみ。英語版（English / EN 等）はタイトルで除外
+- 監視は30枚以上を想定 → GitHub リポジトリは Public（Actions 無料無制限のため）。秘密情報は Secrets
+- eBay: eBay.com（US）のみ／日本へ発送可のみ／即決（FIXED_PRICE）のみ。Browse API（Client Credentials）
+- メルカリ・スニダン: ログインしない・各カード3時間に1回程度・リクエスト間5秒以上・CAPTCHA回避やIP偽装はしない・
+  ブロック検知で停止してログとLINE通知。サイトごとのアダプターに分離。フェーズ6冒頭で1件だけ取得テスト
+- 相場 = 直近7日の日次最安値の中央値（判定対象の出品自身は除く・3日分未満は判定しない）
+- 手取り見込みのデフォルト売却先: スニダン
+- URL: 無料の vercel.app
+- ワイヤーフレーム承認済み: https://claude.ai/artifact/NARUZW9v9NEFuqR1RSk3nD
+  （下部タブ4つ: ホーム / ウォッチ / ポートフォリオ / 設定。カード詳細はタップで開く）
+
+## アカウント（ID・パスワードはここに書かない）
+- GitHub: ユーザー名 `kentosudo`
+- Vercel・Supabase: 既存アカウント（GitHub連携済み）。Supabase には既存組織「UPG Solutions LLC」あり → 使う組織はフェーズ1で確認
+- LINE Developers: 既存の開発者アカウント（プロバイダー4つ既存。どれを使うかはフェーズ5で確認）
+- eBay Developers: ユーザー名 `kentosudo` で登録申請済み（無料枠 5,000 calls/日）
+
+## 絶対ルール
+- APIキー・トークンは `.env.local` / Vercel / GitHub Secrets にのみ置く。コードやGitに入れない
+- 手数料・税率・送料などの数値はコードに直書きせず「設定値」としてDBに持つ。初期値には根拠URLと「要確認」を付ける
+- 主要テーブルに `user_id` と `game_id` を持たせ、RLSで本人のデータのみ見えるようにする
+- 「コミパラ」「PSA10」などの条件はカードの属性・検索条件として持つ（コード固定しない）
+- 計算ロジック（実質支払額・基準相場・お得判定・損益）は関数にまとめユニットテストを書く
+- LINE Webhook は署名検証する
+- 将来機能は `docs/roadmap.md` にメモだけ（実装しない）
+
+## Kento への進め方
+- 1回の作業は1フェーズまで。終わりに「できたこと」「どこを開いて何を確認するか」を箇条書きで伝え「OK」を待つ
+- 質問・確認はチャット本文に並べず、選択式のポップアップ（AskUserQuestion）で出す
+- Kento の操作が必要な作業は、押す場所まで番号付きで、1回5〜7手順まで
+- ターミナルのコマンドは、何をするかを1行で説明してから実行する
+- 専門用語は初出で一言説明。エラーは原因を平易に説明してから直す。同じエラーで3回失敗したら止めて別案を出す
+- 外部サービスの仕様・料金・無料枠は、使う前に公式ドキュメントで最新を確認する
+- フェーズごとに本ファイルと `docs/progress.md` を更新し、git commit → GitHub に push

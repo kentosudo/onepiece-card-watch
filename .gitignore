@@ -1,0 +1,34 @@
+# 秘密情報（APIキー・トークン）— 絶対にコミットしない
+.env
+.env.*
+!.env.example
+
+# 依存パッケージ・ビルド成果物
+node_modules/
+.next/
+out/
+build/
+dist/
+coverage/
+.vercel/
+.turbo/
+
+# Playwright
+playwright-report/
+test-results/
+playwright/.cache/
+
+# Supabase ローカル
+supabase/.temp/
+supabase/.branches/
+
+# OS・エディタ
+.DS_Store
+*.log
+npm-debug.log*
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.pem
+*.tsbuildinfo
+next-env.d.ts
