@@ -34,7 +34,7 @@ export function PriceSummary({ summary, minDays }: { summary: CardSummary; minDa
           </p>
           <p className="text-2xl font-bold">{formatYen(summary.marketJpy)}</p>
           {summary.marketSource === "sold" && (
-            <p className="text-[11px] text-muted-foreground">メルカリで売れた{summary.soldCount}件のうち一番安い金額</p>
+            <p className="text-[11px] text-muted-foreground">直近{summary.soldDays}日に売れた{summary.soldCount}件（スニダン・メルカリ）のうち一番安い金額</p>
           )}
           {summary.marketSource === "lowest_now" && summary.marketJpy !== null && (
             <p className="text-[11px] text-muted-foreground">

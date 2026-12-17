@@ -14,6 +14,7 @@
 - グラフ: Recharts
 - 通知: LINE Messaging API のプッシュ（LINE Notify は終了済み）
 - 為替: Frankfurter など無料API、1日1回DB保存
+- 画像・文字の読み取り: Google Gemini API の無料枠（2026-12-18 Kento 了承。無料枠では送った内容が Google の改善に使われる）。キーは GEMINI_API_KEY
 
 ## 確定済みの方針（2026-12-18）
 - 対象は日本語版のみ。英語版（English / EN 等）はタイトルで除外
@@ -56,6 +57,9 @@
 - スニダン: 利用規約でスクレイピング禁止のためサイトには一切アクセスしない。Gmail の「お気に入りが出品/値下げされました」メールを
   Google Apps Script（`tools/snkrdunk-gmail.gs`、合言葉入りの実物は `private/`＝Git対象外）が10分ごとに `/api/snkrdunk/mail` へ送る。
   金額はメールの数字だけ使う（リンク先は開かない）。取り込み時にカード名をスニダンの正式名称（「…[番号]」まで）にそろえる
+- スニダンの販売履歴: Kento が自分で開いた画面のスクショを公式LINEに送る（Webhook が画像を受けて記録）か、カード詳細の「販売履歴を貼り付けて記録」に文字を貼る。
+  Gemini で PSA10 の売れた日・金額を読み、listings に site=snkrdunk・status=sold・external_id=`sale-日付-金額-n` で保存（相場の「売れた価格」に入る）。
+  処理は `src/lib/sales/`、設定は `snkrdunk.sales`（model・condition_keyword）。画像は通知の送り先に登録した LINE からだけ受け付ける
 - カード画像がないときは、そのカードの出品写真（最安値の出品を優先）を表示（`src/lib/listings/image.ts`）
 - PSA の公式サイトは自動アクセスを拒否（403）。PSA 画像を使うなら公式 Public API（要トークン・鑑定番号が必要）を Kento の了承後に検討
 - 画面の色は localStorage `theme`（layout.tsx の next/script と `src/components/theme-switcher.tsx`）

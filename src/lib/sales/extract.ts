@@ -1,0 +1,122 @@
+/**
+ * スニダンの販売履歴（Kento さんが自分で開いた画面のスクショ、またはコピーした文字）から、
+ * 売れた日付と金額を Google の Gemini API で読み取る。スニダンのサイトにはアクセスしない。
+ * モデル名・対象の状態（PSA10）は設定 snkrdunk.sales から読む。
+ */
+import { z } from "zod";
+
+export type SalesSettings = { enabled: boolean; model: string; condition_keyword: string };
+
+export const extractedSchema = z.object({
+  card_number: z.string().nullable().optional(),
+  item_name: z.string().nullable().optional(),
+  sales: z.array(
+    z.object({
+      date: z.string().nullable().optional(),
+      price_jpy: z.number(),
+      condition: z.string().nullable().optional(),
+    }),
+  ),
+});
+export type Extracted = z.infer<typeof extractedSchema>;
+
+export type Sale = { date: string; priceJpy: number };
+
+const RESPONSE_SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    card_number: { type: "STRING", nullable: true, description: "カード番号（例 OP01-016）" },
+    item_name: { type: "STRING", nullable: true, description: "商品名" },
+    sales: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: {
+          date: { type: "STRING", nullable: true, description: "売れた日 YYYY-MM-DD" },
+          price_jpy: { type: "INTEGER", description: "売れた金額（円）" },
+          condition: { type: "STRING", nullable: true, description: "状態（例 PSA10）" },
+        },
+        required: ["price_jpy"],
+      },
+    },
+  },
+  required: ["sales"],
+};
+
+export function buildPrompt(today: string, conditionKeyword: string): string {
+  return [
+    `今日の日付は ${today}（日本時間）です。`,
+    "これはトレーディングカードの売買サイト「スニダン」の、ある商品の販売履歴（実際に売れた取引の一覧）です。",
+    "商品のカード番号（例 OP01-016）と商品名、そして販売履歴の各取引の「売れた日」「金額（円）」「状態」を取り出してください。",
+    `状態が「${conditionKeyword}」の取引だけを含めてください。それ以外の状態の取引や、出品中（まだ売れていない）の価格は含めないでください。`,
+    "「1日前」「3時間前」のような書き方は、今日の日付から計算して YYYY-MM-DD にしてください。日付が読めない取引は date を null にしてください。",
+    "金額はカンマや円記号を除いた整数にしてください。販売履歴が見当たらなければ sales を空の配列にしてください。",
+  ].join("\n");
+}
+
+/** Gemini に画像または文字を送り、読み取った結果を返す */
+export async function extractSales(opts: {
+  apiKey: string;
+  settings: SalesSettings;
+  today: string;
+  image?: { mimeType: string; base64: string };
+  text?: string;
+}): Promise<Extracted> {
+  const parts: unknown[] = [{ text: buildPrompt(opts.today, opts.settings.condition_keyword) }];
+  if (opts.image) parts.push({ inlineData: { mimeType: opts.image.mimeType, data: opts.image.base64 } });
+  if (opts.text) parts.push({ text: `--- ここから販売履歴 ---\n${opts.text.slice(0, 20000)}` });
+  const res = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(opts.settings.model)}:generateContent`,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-goog-api-key": opts.apiKey },
+      body: JSON.stringify({
+        contents: [{ parts }],
+        generationConfig: { responseMimeType: "application/json", responseSchema: RESPONSE_SCHEMA, temperature: 0 },
+      }),
+    },
+  );
+  const json = (await res.json().catch(() => null)) as {
+    candidates?: { content?: { parts?: { text?: string }[] } }[];
+    error?: { message?: string };
+  } | null;
+  if (!res.ok) throw new Error(`画像の読み取りに失敗しました（${res.status}）: ${json?.error?.message?.slice(0, 200) ?? ""}`);
+  const text = json?.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
+  const parsed = extractedSchema.safeParse(JSON.parse(text || "{}"));
+  if (!parsed.success) throw new Error("読み取った結果の形が想定と違いました");
+  return parsed.data;
+}
+
+/**
+ * 読み取った取引を、保存してよいものだけに絞る。
+ * 状態が対象（PSA10）でないもの・日付が読めない／未来／古すぎるもの・金額がおかしいものは除く。
+ */
+export function cleanSales(extracted: Extracted, conditionKeyword: string, today: string, maxAgeDays = 365): Sale[] {
+  const oldest = new Date(Date.parse(`${today}T00:00:00Z`) - maxAgeDays * 86400e3).toISOString().slice(0, 10);
+  const kw = conditionKeyword.replace(/\s/g, "").toUpperCase();
+  const out: Sale[] = [];
+  for (const s of extracted.sales) {
+    if (!Number.isInteger(s.price_jpy) || s.price_jpy <= 0 || s.price_jpy > 100_000_000) continue;
+    const cond = (s.condition ?? "").replace(/\s/g, "").toUpperCase();
+    if (!cond.includes(kw)) continue;
+    // 「PSA10」を探すとき「PSA100」のような別の数字に引っかからないようにする
+    if (/\d$/.test(kw) && new RegExp(`${kw}\\d`).test(cond)) continue;
+    if (!s.date || !/^\d{4}-\d{2}-\d{2}$/.test(s.date)) continue;
+    if (s.date > today || s.date < oldest) continue;
+    out.push({ date: s.date, priceJpy: s.price_jpy });
+  }
+  return out;
+}
+
+/**
+ * 1件ごとの識別子。同じスクショを2回送っても重複しないよう、日付・金額・その組み合わせの何件目かで決める。
+ */
+export function saleExternalIds(sales: Sale[]): string[] {
+  const seen = new Map<string, number>();
+  return sales.map((s) => {
+    const base = `${s.date}-${s.priceJpy}`;
+    const n = (seen.get(base) ?? 0) + 1;
+    seen.set(base, n);
+    return `sale-${base}-${n}`;
+  });
+}

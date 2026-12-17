@@ -26,6 +26,8 @@ export type CardSummary = {
   marketSource: "sold" | "lowest_now" | "median";
   /** 相場に使った売れた価格の件数（sold のとき） */
   soldCount: number;
+  /** 売れた価格を見る日数 */
+  soldDays: number;
 };
 
 /** カード1枚分の出品を評価する（実質支払額・自分を除いた相場・お得判定） */
@@ -115,7 +117,7 @@ export function evaluateCard(input: {
 
   return {
     evaluations,
-    summary: { cheapest, marketJpy: overall.priceJpy, daysUsed: overall.daysUsed, level, bestRank, bestDiscountPct, thresholdPct, marketMode: rules.market_mode, marketSource, soldCount: useSold ? sold.length : 0 },
+    summary: { cheapest, marketJpy: overall.priceJpy, daysUsed: overall.daysUsed, level, bestRank, bestDiscountPct, thresholdPct, marketMode: rules.market_mode, marketSource, soldCount: useSold ? sold.length : 0, soldDays: rules.sold_days },
   };
 }
 

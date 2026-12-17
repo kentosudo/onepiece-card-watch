@@ -72,7 +72,7 @@ async function WatchlistContent() {
       <FetchStatus />
       <WatchlistView cards={cards} prices={prices} />
       <p className="text-xs text-muted-foreground">
-        最安値は送料・手数料・関税などを含めた実質の金額（円）です。相場はメルカリで直近30日に売れた価格の最安値です（記録がないうちは3サイトの今の最安値で代用）。
+        最安値は送料・手数料・関税などを含めた実質の金額（円）です。相場は直近30日に売れた価格（スニダンの販売履歴・メルカリ）の最安値です（記録がないうちは3サイトの今の最安値で代用）。
       </p>
     </>
   );

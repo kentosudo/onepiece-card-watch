@@ -6,6 +6,7 @@ import { pickListingImage } from "@/lib/listings/image";
 import { loadDailyPrices, loadExcludedListingIds, loadPricingContext } from "@/lib/pricing/queries";
 import { dailySeries, evaluateCard } from "@/lib/pricing/summary";
 import { PriceSummary } from "@/components/pricing/price-summary";
+import { SalesPasteForm } from "@/components/cards/sales-paste-form";
 import { PriceChart } from "@/components/pricing/price-chart";
 import { ListingList } from "@/components/listings/listing-list";
 import { FetchStatus } from "@/components/listings/fetch-status";
@@ -72,6 +73,7 @@ async function CardDetail({ params }: { params: Promise<{ id: string }> }) {
         <section className="space-y-3">
           <h2 className="text-lg font-bold">価格と相場</h2>
           <PriceSummary summary={result.summary} minDays={ctx.settings!["deal.rules"].min_days} />
+          <SalesPasteForm cardId={card.id} />
           <PriceChart series={series} marketJpy={result.summary.marketJpy} />
         </section>
       ) : (

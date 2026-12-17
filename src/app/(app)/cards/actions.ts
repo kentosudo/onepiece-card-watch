@@ -137,3 +137,27 @@ export async function importCardsCsv(csvText: string): Promise<ImportResult> {
     message: "取り込みが完了しました",
   };
 }
+
+export type SalesPasteState = { ok: boolean | null; message: string | null };
+
+/** カード詳細の「販売履歴を貼り付け」: スニダンの販売履歴の文字を読み取り、売れた価格として記録する */
+export async function recordSalesFromText(cardId: string, _prev: SalesPasteState, formData: FormData): Promise<SalesPasteState> {
+  const text = String(formData.get("sales_text") ?? "").trim();
+  if (text.length < 10) return { ok: false, message: "販売履歴の文字を貼り付けてください" };
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  const userId = claims?.claims?.sub;
+  if (!userId) return { ok: false, message: "ログインし直してください" };
+  const { data: card } = await supabase.from("cards").select("game_id").eq("id", cardId).single();
+  if (!card) return { ok: false, message: "カードが見つかりません" };
+  try {
+    // 出品の表は画面からは書き込めない設定（RLS）なので、ログインとカードの持ち主を確かめたうえで管理用の接続で保存する
+    const { recordSales } = await import("@/lib/sales/record");
+    const { createAdminClient } = await import("@/lib/supabase/admin");
+    const r = await recordSales(createAdminClient(), { userId, gameId: card.game_id }, { text, cardId });
+    if (r.ok) revalidatePath(`/cards/${cardId}`);
+    return { ok: r.ok, message: r.message };
+  } catch (e) {
+    return { ok: false, message: e instanceof Error ? e.message : "記録に失敗しました" };
+  }
+}
