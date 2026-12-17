@@ -12,9 +12,8 @@ const TABS = [
   { href: "/settings", label: "設定", icon: Settings },
 ] as const;
 
-export function BottomNav() {
-  const pathname = usePathname();
-
+/** 下部タブ本体。pathname が null のとき（読み込み中）はどのタブも強調しない */
+export function BottomNavBar({ pathname }: { pathname: string | null }) {
   return (
     <nav
       aria-label="メインメニュー"
@@ -22,7 +21,12 @@ export function BottomNav() {
     >
       <ul className="mx-auto grid max-w-2xl grid-cols-4">
         {TABS.map(({ href, label, icon: Icon }) => {
-          const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
+          const active =
+            pathname === null
+              ? false
+              : href === "/"
+              ? pathname === "/"
+              : pathname.startsWith(href) || (href === "/watchlist" && pathname.startsWith("/cards"));
           return (
             <li key={href}>
               <Link
@@ -42,4 +46,9 @@ export function BottomNav() {
       </ul>
     </nav>
   );
+}
+
+/** 今いる画面のタブを強調する下部タブ。URL を読むので、レイアウト側で <Suspense> に入れて使う */
+export function BottomNav() {
+  return <BottomNavBar pathname={usePathname()} />;
 }

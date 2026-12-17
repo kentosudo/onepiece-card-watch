@@ -33,12 +33,16 @@
 - Supabase: 組織「UPG Solutions LLC」/ プロジェクト `onepiece-card-watch`（ref: hbsfpciitwnzxodguolf、東京）
   - ログインは メール＋パスワード（メールリンクは無料プランの制約で不採用）。新規登録は無効、ユーザーはダッシュボードで作成
   - 新しい表は自動で RLS 有効＋Data API 公開
+  - 表の変更は `supabase/migrations/` に SQL を置き、Supabase 管理画面の SQL Editor で実行して反映する
+    （Supabase CLI はこのプロジェクトのアカウントで未ログイン）
 - Next.js 16（`AGENTS.md` の注意どおり、書く前に `node_modules/next/dist/docs/` を確認する）
   - middleware ではなく `src/proxy.ts`（ログイン確認は `getClaims()`）
   - Cache Components 有効: cookies 等を読む部分は `<Suspense>` で囲む
 - 主なフォルダ: `src/app/(app)/`＝ログイン後の画面、`src/app/login/`、`src/lib/supabase/`、`src/components/`
 - 環境変数: `.env.example` 参照。ローカルは `.env.local`、本番は Vercel の Environment Variables
-- ローカル起動: `npm run dev`（`.claude/launch.json` の next-dev）
+- ローカル起動: `npm run dev`（`.claude/launch.json` の next-dev）。テスト: `npm test`（vitest）
+- サーバー側で Supabase を使うときは `src/lib/supabase/server.ts` の `createClient()`（中で `io()` を呼んでいる）
+- 監視カードの下書き: `data/comipara_draft.csv`（CSV一括登録で取り込める形）
 
 ## アカウント（ID・パスワードはここに書かない）
 - GitHub: ユーザー名 `kentosudo`（gh CLI ログイン済み）
