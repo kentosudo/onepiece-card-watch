@@ -30,13 +30,29 @@
   - 8件はコミパラか不確かだが Kento の指示で監視対象に入れた（4周年スーパーパラレル、サイン入り、OP11イベント漫画背景、OP17-079 リーダー）
   - 公式カードリストとは未照合（公式サイトが自動取得を拒否）。OP-18 より後の弾・PRB-03・再録プロモは未調査
 
-## 次にやること（フェーズ3: eBay の価格取得）
-1. eBay Developers の Keyset（App ID / Cert ID）発行を確認、公式ドキュメントで Browse API の最新仕様・無料枠を確認
-2. 出品テーブル（listings）設計、eBay アダプター（日本へ発送可・即決のみ・英語版除外・キーワード判定）
-3. 1枚で試しに取得 → 結果を画面で確認
+## 進行中: フェーズ3（eBay の価格取得）— eBay Developers の承認待ちで一時停止中
+### 公式で確認したこと（2026-12-18、developer.ebay.com の browse_api.json ほか）
+- Browse API は「Limited Release」ではない（Deal/Feed/Offer は限定）→ 通常の開発者アカウントで本番利用できる
+- 認証: Client Credentials、token URL `https://api.ebay.com/identity/v1/oauth2/token`、scope `https://api.ebay.com/oauth/api_scope`
+- 検索 `GET /buy/browse/v1/item_summary/search`: limit 最大200、合計最大10,000件。filter `buyingOptions:{FIXED_PRICE}`, `deliveryCountry:JP`
+- 送料は `X-EBAY-C-ENDUSERCTX: contextualLocation=country%3DJP` で日本向けに。輸入関税 `importCharges` は getItem の shippingOptions にだけある
+- 呼び出し上限は「Buy API は別ライセンス」の注記あり。Browse の具体的な数値は公式ページで未確認（登録画面では 5,000回/日）→ 承認後に実測
+### できたこと
+- DB: `settings`（設定値・根拠URL・要確認）、`listings`（出品）、`listing_prices`（価格履歴）、`fetch_runs`（取得記録）。RLS 済み・未ログイン拒否を確認
+  - SQL: `supabase/migrations/20261217201349_create_listings.sql`, `20261217201350_seed_match_settings.sql`（SQL Editor で反映済み）
+  - 初期設定（全件要確認）: 除外キーワード、バージョンの言い換え、優先順、eBay 検索条件
+- タイトル判定 `src/lib/matching/title.ts`（番号・PSA10・言い換え・除外、通常版とレッドの区別）＋テスト
+- eBay 取得 `scripts/fetch-ebay.ts`（`npm run fetch:ebay`、`--card OP05-119`、`--dry-run`）
+  - 新規出品だけ getItem で関税を取得、値下げで価格履歴、検索から消えたら getItem で売り切れ／削除を判定
+- カード詳細に出品一覧（販売中・終了）と「これは別物」、ウォッチリストとカード詳細に取得状況（取得エラー表示）
+### 残り（承認後）
+1. eBay Developers の承認 → Production キーセット発行（必要なら Marketplace Account Deletion 通知の免除申請）
+2. Kento が `.env.local` に `EBAY_CLIENT_ID` / `EBAY_CLIENT_SECRET` / `SUPABASE_SECRET_KEY` を貼る
+3. `npm run fetch:ebay -- --card OP05-119 --dry-run` で検索語（設定 `ebay.search.query_template`、既定 "{card_number} PSA"）と判定を確認 → 本保存
+4. 全49枚で取得し、呼び出し回数を `fetch_runs.api_calls` で確認
 
 ## 未解決の課題・確認待ち
-- eBay Developers: アカウント有効化と、本番用 App ID / Cert ID（Keyset）の発行（フェーズ3で）
+- eBay Developers: 登録は「審査中（1営業日以上）」。承認後に本番用 App ID / Cert ID（Keyset）を発行
 - LINE: どのプロバイダーでチャネルを作るか（フェーズ5）
 - メルカリ・スニダンが GitHub Actions の IP から取得できるか（フェーズ6冒頭でテスト）
 - Supabase 無料プランは「1週間アクセスがないと一時停止」→ フェーズ5の定期実行が動けば回避できる

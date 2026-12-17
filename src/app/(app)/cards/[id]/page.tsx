@@ -1,6 +1,9 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { getCard } from "@/lib/cards/queries";
+import { listListingsForCard } from "@/lib/listings/queries";
+import { ListingList } from "@/components/listings/listing-list";
+import { FetchStatus } from "@/components/listings/fetch-status";
 import { CardThumb } from "@/components/cards/card-thumb";
 import { DeleteCardButton } from "@/components/cards/delete-card-button";
 import { Badge } from "@/components/ui/badge";
@@ -9,7 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 async function CardDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const card = await getCard(id);
+  const [card, listings] = await Promise.all([getCard(id), listListingsForCard(id)]);
 
   return (
     <div className="space-y-6">
@@ -36,9 +39,14 @@ async function CardDetail({ params }: { params: Promise<{ id: string }> }) {
         </div>
       </div>
 
-      <div className="rounded-2xl border border-dashed p-4 text-sm text-muted-foreground">
-        相場の推移グラフ・サイト別の出品一覧は、フェーズ3〜4で表示されるようになります。
-      </div>
+      <section className="space-y-3">
+        <h2 className="text-lg font-bold">出品一覧</h2>
+        <FetchStatus />
+        <ListingList listings={listings} cardId={card.id} />
+        <p className="text-xs text-muted-foreground">
+          価格はサイトの通貨のままです。円に換算した実質支払額と相場のグラフは、フェーズ4で表示されます。
+        </p>
+      </section>
 
       <dl className="space-y-3 rounded-2xl border p-4 text-sm">
         <div>

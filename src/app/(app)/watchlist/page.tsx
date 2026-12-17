@@ -6,6 +6,7 @@ import { EmptyState } from "@/components/empty-state";
 import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { WatchlistView } from "./watchlist-view";
+import { FetchStatus } from "@/components/listings/fetch-status";
 
 async function WatchlistContent() {
   const cards = await listCards();
@@ -32,6 +33,7 @@ async function WatchlistContent() {
 
   return (
     <>
+      <FetchStatus />
       <WatchlistView cards={cards} />
       <p className="text-xs text-muted-foreground">
         最安値・基準相場・相場水準・7日の推移は、価格の取得が始まると表示されます（フェーズ3〜4）。

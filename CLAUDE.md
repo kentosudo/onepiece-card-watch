@@ -43,6 +43,8 @@
 - ローカル起動: `npm run dev`（`.claude/launch.json` の next-dev）。テスト: `npm test`（vitest）
 - サーバー側で Supabase を使うときは `src/lib/supabase/server.ts` の `createClient()`（中で `io()` を呼んでいる）
 - 監視カードの下書き: `data/comipara_draft.csv`（CSV一括登録で取り込める形）
+- 取得スクリプト: `scripts/`（例 `npm run fetch:ebay`）。Supabase へは secret キーで書き込むため、user_id を必ず明示する
+- 判定の言い換え・除外キーワード・検索条件は `settings` テーブル（キー例 `match.exclude_keywords`）
 
 ## アカウント（ID・パスワードはここに書かない）
 - GitHub: ユーザー名 `kentosudo`（gh CLI ログイン済み）
