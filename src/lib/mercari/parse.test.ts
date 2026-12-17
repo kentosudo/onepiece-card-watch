@@ -24,6 +24,8 @@ describe("メルカリの読み取り", () => {
     expect(parseMercariPrice("US$ 35,902.03 ルフィ", 160)).toEqual({ jpy: 5744325, converted: true });
     expect(parseMercariPrice("¥ 34,000", 160)).toEqual({ jpy: 34000, converted: false });
     expect(parseMercariPrice("US$ 100.00", null)).toBeNull();
+    // メルカリ独自レートの割高分（4.8%）を差し引く: US$7,764 × 162 ÷ 1.048 ≒ 120万円
+    expect(parseMercariPrice("US$ 7,764.00", 162, 4.8)?.jpy).toBe(1200160);
     expect(normalizeMercariItem({ href: "/item/m1", text: "US$ 100.00 PSA10 OP05-119", alt: null, img: null }, 150)?.price).toBe(15000);
   });
 

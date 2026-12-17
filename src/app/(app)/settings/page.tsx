@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { logout } from "@/app/login/actions";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ThemeSwitcher } from "@/components/theme-switcher";
 import { LineSection } from "./line-section";
 
 async function AccountEmail() {
@@ -42,6 +43,12 @@ export default function SettingsPage() {
       <Suspense fallback={<Skeleton className="h-40 w-full rounded-2xl" />}>
         <LineSection />
       </Suspense>
+
+      <section className="space-y-3 rounded-2xl border p-4">
+        <h2 className="font-bold">画面の色</h2>
+        <ThemeSwitcher />
+        <p className="text-xs text-muted-foreground">この端末にだけ保存されます</p>
+      </section>
     </div>
   );
 }

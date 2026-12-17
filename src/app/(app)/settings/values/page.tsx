@@ -58,6 +58,7 @@ const LABELS: Record<string, string> = {
   rotation_hours: "各カードを見る間隔（時間）",
   max_items: "1回に読む最大件数",
   price_min_jpy: "これより安い出品は検索しない（円）",
+  usd_markup_pct: "海外表示（US$）の割高分を差し引く（%）",
   enabled: "オンにする（true / false）",
   quiet_start_hour: "通知しない時間の開始（時）",
   quiet_end_hour: "通知しない時間の終わり（時）",
@@ -96,7 +97,7 @@ async function SettingsList() {
             <span className="font-medium">{TITLES[r.key] ?? r.key}</span>
             <span className="flex items-center gap-2">
               {r.needs_review && (
-                <span className="rounded-full bg-amber-100 px-2 text-[11px] text-amber-900 dark:bg-amber-900/40 dark:text-amber-200">
+                <span className="shrink-0 whitespace-nowrap rounded-full bg-amber-100 px-2 text-[11px] text-amber-900 dark:bg-amber-900/40 dark:text-amber-200">
                   要確認
                 </span>
               )}

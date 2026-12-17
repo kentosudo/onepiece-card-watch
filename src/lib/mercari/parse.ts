@@ -13,6 +13,7 @@ export type MercariSearchSettings = {
   rotation_hours: number; // 各カードを何時間に1回見るか
   max_items: number; // 1回の検索で読む最大件数
   price_min_jpy?: number | null; // これより安い出品は検索しない（通常版の安い鑑定品で埋まらないように）
+  usd_markup_pct?: number | null; // 海外表示の US$ がメルカリ独自レートで割高になっている分（%）。円に戻すときに差し引く
 };
 
 /** ページから取り出した生の値 */
@@ -38,13 +39,13 @@ export function parseYen(text: string): number | null {
  * メルカリが換算した「US$」で表示されるため、US$ はこちらの為替レートで円に戻す（目安・数%ずれることがある）。
  * 所在地を偽って円表示にさせることはしない。
  */
-export function parseMercariPrice(text: string, usdJpy: number | null): { jpy: number; converted: boolean } | null {
+export function parseMercariPrice(text: string, usdJpy: number | null, usdMarkupPct = 0): { jpy: number; converted: boolean } | null {
   const yen = parseYen(text);
   if (yen !== null) return { jpy: yen, converted: false };
   const m = /US\$\s*([\d,]+(?:\.\d+)?)/.exec(text);
   if (!m || !usdJpy) return null;
   const usd = Number(m[1].replace(/,/g, ""));
-  return Number.isFinite(usd) && usd > 0 ? { jpy: Math.round(usd * usdJpy), converted: true } : null;
+  return Number.isFinite(usd) && usd > 0 ? { jpy: Math.round((usd * usdJpy) / (1 + usdMarkupPct / 100)), converted: true } : null;
 }
 
 /** 換算した価格どうしの小さな差（為替の動き）は「値段が変わった」とみなさない */
@@ -61,11 +62,11 @@ export function parseTitle(item: RawMercariItem): string {
 }
 
 /** 生の値 → 保存する形。メルカリの個人出品（/item/m…）だけを扱う */
-export function normalizeMercariItem(item: RawMercariItem, usdJpy: number | null = null): (NormalizedListing & { converted: boolean }) | null {
+export function normalizeMercariItem(item: RawMercariItem, usdJpy: number | null = null, usdMarkupPct = 0): (NormalizedListing & { converted: boolean }) | null {
   const m = /^\/item\/(m\d+)/.exec(item.href);
   if (!m) return null; // ショップ出品などは対象外
   if (/^\s*(現在|Current)/i.test(item.text)) return null; // オークション（入札中の価格）は即購入できないので対象外
-  const parsed = parseMercariPrice(item.text, usdJpy);
+  const parsed = parseMercariPrice(item.text, usdJpy, usdMarkupPct);
   const title = parseTitle(item);
   if (parsed === null || !title) return null;
   const price = parsed.jpy;

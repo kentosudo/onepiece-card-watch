@@ -3,6 +3,21 @@
 import { useState } from "react";
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
+/** 縦軸の目盛り: 10000以上は「万」で表す（例 125.8万） */
+export function manYen(v: number): string {
+  if (Math.abs(v) >= 10000) {
+    const m = v / 10000;
+    return `${m >= 100 ? Math.round(m) : Math.round(m * 10) / 10}万`;
+  }
+  return `${Math.round(v).toLocaleString("ja-JP")}`;
+}
+
+/** 値が1つ・全部同じでも目盛りが重ならないよう、上下に少し余白をとる */
+export function padDomain([min, max]: readonly [number, number]): [number, number] {
+  const pad = min === max ? Math.max(1000, Math.abs(min) * 0.05) : (max - min) * 0.1;
+  return [Math.max(0, Math.floor(min - pad)), Math.ceil(max + pad)];
+}
+
 type Point = { date: string; minJpy: number | null };
 
 const RANGES = [
@@ -44,8 +59,9 @@ export function PriceChart({ series, marketJpy }: { series: Point[]; marketJpy: 
               <YAxis
                 tick={{ fontSize: 10 }}
                 width={48}
-                domain={["auto", "auto"]}
-                tickFormatter={(v: number) => `${Math.round(v / 1000)}千`}
+                domain={padDomain}
+                tickCount={4}
+                tickFormatter={manYen}
               />
               <Tooltip
                 formatter={(v) => [`¥${Number(v).toLocaleString("ja-JP")}`, "その日の最安値"]}

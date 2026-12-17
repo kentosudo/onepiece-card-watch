@@ -175,7 +175,7 @@ async function runForUser(db: SupabaseClient, userId: string, gameId: string, ca
       const rejected: Record<string, number> = {};
       let seen: { min: number; max: number } | null = null;
       for (const raw of items) {
-        const n = normalizeMercariItem(raw, usdJpy);
+        const n = normalizeMercariItem(raw, usdJpy, search.usd_markup_pct ?? 0);
         if (!n) continue;
         seen = seen ? { min: Math.min(seen.min, n.price), max: Math.max(seen.max, n.price) } : { min: n.price, max: n.price };
         const r = matchTitle(n.title, candidates, rules);

@@ -86,7 +86,7 @@ export function WatchlistView({ cards, prices }: { cards: Card[]; prices: Record
               <Link href={`/cards/${c.id}`} className="flex items-center gap-3 px-3 py-3 active:bg-muted">
                 <CardThumb src={c.image_url} alt="" className="h-[62px] w-11" />
                 <div className="min-w-0 flex-1 space-y-0.5">
-                  <p className={"truncate font-medium " + (c.is_active ? "" : "text-muted-foreground")}>{c.name}</p>
+                  <p className={"line-clamp-2 break-words font-medium leading-snug " + (c.is_active ? "" : "text-muted-foreground")}>{c.name}</p>
                   <p className="truncate text-xs text-muted-foreground">
                     {c.card_number}
                     {c.set_name ? ` ・ ${c.set_name}` : ""}
@@ -107,7 +107,7 @@ export function WatchlistView({ cards, prices }: { cards: Card[]; prices: Record
                     )}
                   </div>
                 </div>
-                <div className="w-24 space-y-0.5 text-right">
+                <div className="w-[5.5rem] shrink-0 space-y-0.5 text-right">
                   <p className="text-[10px] text-muted-foreground">いまの最安値</p>
                   <p className={"text-sm font-bold " + (prices[c.id]?.cheapestJpy ? "" : "text-muted-foreground")}>
                     {formatYen(prices[c.id]?.cheapestJpy)}

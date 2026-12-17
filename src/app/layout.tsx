@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Noto_Sans_JP, Geist_Mono } from "next/font/google";
+import Script from "next/script";
 import "./globals.css";
 
 const notoSansJP = Noto_Sans_JP({
@@ -28,8 +29,8 @@ export const viewport: Viewport = {
   ],
 };
 
-// 端末の設定（ライト/ダーク）に合わせて dark クラスを付け外しする
-const themeScript = `(function(){var m=window.matchMedia('(prefers-color-scheme: dark)');function a(){document.documentElement.classList.toggle('dark',m.matches)}a();m.addEventListener('change',a)})();`;
+// 画面の色（設定で「端末に合わせる / ライト / ダーク」を選べる。選んだ値はこの端末に保存）
+const themeScript = `(function(){var m=window.matchMedia('(prefers-color-scheme: dark)');function a(){var t;try{t=localStorage.getItem('theme')}catch(e){}var d=t==='dark'||(t!=='light'&&m.matches);document.documentElement.classList.toggle('dark',d);document.documentElement.style.colorScheme=d?'dark':'light'}a();m.addEventListener('change',a);window.addEventListener('themechange',a)})();`;
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
@@ -38,10 +39,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${notoSansJP.variable} ${geistMono.variable} h-full antialiased`}
       suppressHydrationWarning
     >
-      <head>
-        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
-      </head>
-      <body className="min-h-full flex flex-col bg-background text-foreground">{children}</body>
+      <body className="min-h-full flex flex-col bg-background text-foreground">
+        <Script id="theme" strategy="beforeInteractive">
+          {themeScript}
+        </Script>
+        {children}
+      </body>
     </html>
   );
 }
