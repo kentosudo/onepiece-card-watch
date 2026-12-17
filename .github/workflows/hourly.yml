@@ -1,4 +1,5 @@
-# 1時間ごと: eBay の取得 → 日次価格の記録 → お得な出品の LINE 通知
+# 1時間ごと: eBay・メルカリの取得 → 日次価格の記録 → お得な出品の LINE 通知
+# メルカリは1回に全体の1/3の番号だけ見る（各カード3時間に1回・リクエストの間は5秒以上）
 # 時刻は UTC。混雑する毎時0分を避けて7分に動かす（GitHub の混雑で遅れることがある）
 name: 1時間ごとの取得と通知
 
@@ -18,7 +19,7 @@ concurrency:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     env:
       NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
       SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
@@ -39,6 +40,14 @@ jobs:
         # eBay のキーがまだ登録されていなければ飛ばす
         if: env.EBAY_CLIENT_ID != '' && env.EBAY_CLIENT_SECRET != ''
         run: npm run fetch:ebay
+
+      - name: メルカリ用のブラウザを準備
+        run: npx playwright install --with-deps chromium
+
+      - name: メルカリの出品を取得
+        # ブロックを疑ったら取得を止め、LINE で知らせる（回避はしない）
+        if: always()
+        run: npm run fetch:mercari
 
       - name: 日次価格を記録
         if: always()
