@@ -18,6 +18,7 @@ import {
   inRotation,
   isGoneFromSearch,
   isPriceChanged,
+  soldAt,
   uniqueByExternalId,
   normalizeMercariItem,
   type MercariSearchSettings,
@@ -107,7 +108,9 @@ async function saveListings(
       created++;
       continue;
     }
-    const update: Record<string, unknown> = { title: l.title, image_url: l.image_url, last_seen_at: now };
+    // 写真は読み込みが遅れて取れないことがあるので、取れたときだけ上書きする
+    const update: Record<string, unknown> = { title: l.title, last_seen_at: now };
+    if (l.image_url) update.image_url = l.image_url;
     if (old.status !== "active") Object.assign(update, { status: "active", status_changed_at: now });
     if (isPriceChanged(Number(old.price), l.price, l.converted)) {
       update.price = l.price;
@@ -125,6 +128,49 @@ async function saveListings(
     }
   }
   return created;
+}
+
+/** 売り切れの検索で見つけた出品を「売れた」として保存する（売れた価格を相場に使う） */
+async function saveSold(db: SupabaseClient, card: Card, list: (NormalizedListing & { converted: boolean })[], firstScan: boolean) {
+  const now = new Date().toISOString();
+  const { data: existingRows, error } = await db
+    .from("listings")
+    .select("id, external_id, status, status_changed_at")
+    .eq("card_id", card.id)
+    .eq("site", "mercari");
+  if (error) throw new Error(`出品を読めませんでした: ${error.message}`);
+  const existing = new Map((existingRows ?? []).map((r) => [r.external_id as string, r]));
+  let created = 0;
+  for (const l of uniqueByExternalId(list)) {
+    const old = existing.get(l.external_id);
+    if (old?.status === "sold") continue; // 記録済み
+    const at = soldAt(old, firstScan, now);
+    if (old) {
+      await db.from("listings").update({ status: "sold", status_changed_at: at, price: l.price, last_seen_at: now }).eq("id", old.id);
+      continue;
+    }
+    const { converted: _c, ...row } = l;
+    void _c;
+    const { error: e } = await db.from("listings").insert({
+      ...row, user_id: card.user_id, game_id: card.game_id, card_id: card.id, site: "mercari", status: "sold", status_changed_at: at,
+    });
+    if (e?.code === "23505") continue;
+    if (e) throw new Error(`売れた出品を保存できませんでした: ${e.message}`);
+    created++;
+  }
+  return created;
+}
+
+/** 読んだ出品をカードごとに振り分ける */
+function matchItems(items: RawMercariItem[], candidates: Card[], rules: MatchRules, usdJpy: number | null, markup: number) {
+  const matched = new Map<string, (NormalizedListing & { converted: boolean })[]>();
+  for (const raw of items) {
+    const n = normalizeMercariItem(raw, usdJpy, markup, true);
+    if (!n) continue;
+    const r = matchTitle(n.title, candidates, rules);
+    if (r.matched) matched.set(r.cardId, [...(matched.get(r.cardId) ?? []), n]);
+  }
+  return matched;
 }
 
 async function runForUser(db: SupabaseClient, userId: string, gameId: string, cards: Card[]) {
@@ -160,7 +206,9 @@ async function runForUser(db: SupabaseClient, userId: string, gameId: string, ca
     runId = data.id;
   }
 
-  const stats = { cards: 0, found: 0, created: 0, pages: 0 };
+  const stats = { cards: 0, found: 0, created: 0, pages: 0, sold: 0 };
+  // 売り切れ検索を一度でも行ったカード番号（初回に見つけた売り切れは売れた日が分からないので相場に使わない）
+  const soldBaseline = { ...((settings.get("mercari.sold_baseline") as Record<string, string> | undefined) ?? {}) };
   let status: "success" | "error" | "blocked" = "success";
   let message: string | null = null;
   const browser = await chromium.launch();
@@ -206,6 +254,27 @@ async function runForUser(db: SupabaseClient, userId: string, gameId: string, ca
         stats.found += list.length;
         stats.created += await saveListings(db, card, list, seen, search.order, reachedEnd);
       }
+
+      // 売り切れ（売れた価格）も読む。リクエストの間はあける
+      if (search.sold_enabled !== false) {
+        await sleep(waitMs);
+        const sold = await readSearch(page, buildSearchUrl(cardNumber, search, "sold"), search.max_items);
+        stats.pages++;
+        const firstScan = !soldBaseline[cardNumber];
+        const soldMatched = matchItems(sold.items, candidates, rules, usdJpy, search.usd_markup_pct ?? 0);
+        let n = 0;
+        for (const card of candidates) n += await saveSold(db, card, soldMatched.get(card.id) ?? [], firstScan);
+        stats.sold += n;
+        console.log(`   売り切れ: 読んだ ${sold.items.length}件 → 新しく記録 ${n}件${firstScan ? "（初回のため売れた日は不明扱い）" : ""}`);
+        if (firstScan) {
+          soldBaseline[cardNumber] = new Date().toISOString();
+          await db.from("settings").upsert(
+            { user_id: userId, game_id: gameId, key: "mercari.sold_baseline", value: soldBaseline,
+              description: "メルカリの売り切れ検索を初めて行った日時（カード番号ごと・自動で記録）", needs_review: false },
+            { onConflict: "user_id,game_id,key" },
+          );
+        }
+      }
     }
   } catch (e) {
     status = e instanceof BlockedError ? "blocked" : "error";
@@ -233,7 +302,7 @@ async function runForUser(db: SupabaseClient, userId: string, gameId: string, ca
       })
       .eq("id", runId);
   }
-  console.log(`完了: ${status}  ページ ${stats.pages} / カード ${stats.cards}枚 / 該当 ${stats.found}件 / 新規 ${stats.created}件`);
+  console.log(`完了: ${status}  ページ ${stats.pages} / カード ${stats.cards}枚 / 該当 ${stats.found}件 / 新規 ${stats.created}件 / 売れた記録 ${stats.sold}件`);
   return status;
 }
 

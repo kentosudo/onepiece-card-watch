@@ -1,8 +1,8 @@
 import { computeEffectivePrice, type EffectivePrice, type FxRates, type PricedListing } from "./effective";
-import { addDays, dailyMinimums, judgeDeal, marketLevel, marketPrice, type DailyPrice, type DealRank, type MarketLevel } from "./market";
+import { addDays, toJstDate, dailyMinimums, judgeDeal, marketLevel, marketPrice, type DailyPrice, type DealRank, type MarketLevel } from "./market";
 import type { CostSettings } from "./settings";
 
-export type SummaryListing = PricedListing & { id: string; status: string; is_excluded: boolean };
+export type SummaryListing = PricedListing & { id: string; status: string; is_excluded: boolean; status_changed_at?: string | null };
 
 export type ListingEvaluation = {
   effective: EffectivePrice;
@@ -20,8 +20,12 @@ export type CardSummary = {
   bestRank: DealRank;
   bestDiscountPct: number | null;
   thresholdPct: number;
-  /** 相場の決め方（lowest_now = 3サイトの今の最安値 / median = 日次最安値の中央値） */
-  marketMode: "lowest_now" | "median";
+  /** 相場の決め方（設定） */
+  marketMode: "sold_lowest" | "lowest_now" | "median";
+  /** 実際に使った相場の出どころ（sold = 売れた価格 / lowest_now = 今の最安値 / median = 中央値） */
+  marketSource: "sold" | "lowest_now" | "median";
+  /** 相場に使った売れた価格の件数（sold のとき） */
+  soldCount: number;
 };
 
 /** カード1枚分の出品を評価する（実質支払額・自分を除いた相場・お得判定） */
@@ -42,7 +46,17 @@ export function evaluateCard(input: {
   let bestRank: DealRank = null;
   let bestDiscountPct: number | null = null;
 
-  const lowestNow = rules.market_mode === "lowest_now";
+  // 売れた価格（直近 sold_days 日・別物と相場から外したものは除く）。日付が分からないものは使わない
+  const soldFrom = addDays(input.today, -(rules.sold_days - 1));
+  const sold = input.listings
+    .filter((l) => l.status === "sold" && !l.is_excluded && !input.excludedIds.has(l.id) && l.status_changed_at)
+    .filter((l) => toJstDate(new Date(l.status_changed_at!)) >= soldFrom)
+    .map((l) => computeEffectivePrice(l, input.fx, input.settings).totalJpy)
+    .filter((v): v is number => v !== null);
+  const soldLowest = sold.length ? Math.min(...sold) : null;
+  const useSold = rules.market_mode === "sold_lowest" && soldLowest !== null;
+  const lowestNow = rules.market_mode === "lowest_now" || (rules.market_mode === "sold_lowest" && !useSold);
+  const marketSource: CardSummary["marketSource"] = useSold ? "sold" : lowestNow ? "lowest_now" : "median";
   const priced = input.listings.map((l) => {
     const effective = computeEffectivePrice(l, input.fx, input.settings);
     const counted = l.status === "active" && !l.is_excluded && effective.totalJpy !== null;
@@ -59,7 +73,9 @@ export function evaluateCard(input: {
   for (const { l, effective, counted } of priced) {
     const exclude = new Set(input.excludedIds);
     exclude.add(l.id);
-    const m = lowestNow
+    const m = useSold
+      ? { priceJpy: soldLowest }
+      : lowestNow
       ? { priceJpy: lowestExcept(l.id) }
       : marketPrice(input.daily, input.today, { days: rules.market_days, minDays: rules.min_days, exclude });
     const deal = counted
@@ -78,7 +94,9 @@ export function evaluateCard(input: {
     }
   }
 
-  const overall = lowestNow
+  const overall = useSold
+    ? { priceJpy: soldLowest, daysUsed: 0 }
+    : lowestNow
     ? { priceJpy: lowestExcept(null), daysUsed: 0 }
     : marketPrice(input.daily, input.today, {
         days: rules.market_days,
@@ -97,7 +115,7 @@ export function evaluateCard(input: {
 
   return {
     evaluations,
-    summary: { cheapest, marketJpy: overall.priceJpy, daysUsed: overall.daysUsed, level, bestRank, bestDiscountPct, thresholdPct, marketMode: rules.market_mode },
+    summary: { cheapest, marketJpy: overall.priceJpy, daysUsed: overall.daysUsed, level, bestRank, bestDiscountPct, thresholdPct, marketMode: rules.market_mode, marketSource, soldCount: useSold ? sold.length : 0 },
   };
 }
 

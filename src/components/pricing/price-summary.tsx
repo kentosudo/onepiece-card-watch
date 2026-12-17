@@ -26,16 +26,25 @@ export function PriceSummary({ summary, minDays }: { summary: CardSummary; minDa
         </div>
         <div>
           <p className="text-xs text-muted-foreground">
-            {summary.marketMode === "lowest_now" ? "相場（3サイトの今の最安値）" : "相場（直近7日の中央値）"}
+            {summary.marketSource === "sold"
+              ? "相場（直近に売れた最安値）"
+              : summary.marketSource === "lowest_now"
+              ? "相場（3サイトの今の最安値）"
+              : "相場（直近7日の中央値）"}
           </p>
           <p className="text-2xl font-bold">{formatYen(summary.marketJpy)}</p>
-          {summary.marketMode === "lowest_now" && summary.marketJpy !== null && (
-            <p className="text-[11px] text-muted-foreground">新しい出品は、それ以外の最安値と比べて判定します</p>
+          {summary.marketSource === "sold" && (
+            <p className="text-[11px] text-muted-foreground">メルカリで売れた{summary.soldCount}件のうち一番安い金額</p>
           )}
-          {summary.marketMode === "lowest_now" && summary.marketJpy === null && (
+          {summary.marketSource === "lowest_now" && summary.marketJpy !== null && (
+            <p className="text-[11px] text-muted-foreground">
+              {summary.marketMode === "sold_lowest" ? "売れた記録がまだないため、今の最安値で代用中" : "新しい出品は、それ以外の最安値と比べて判定します"}
+            </p>
+          )}
+          {summary.marketSource === "lowest_now" && summary.marketJpy === null && (
             <p className="text-[11px] text-muted-foreground">販売中の出品がまだありません</p>
           )}
-          {summary.marketMode !== "lowest_now" && summary.marketJpy === null && (
+          {summary.marketSource === "median" && summary.marketJpy === null && (
             <p className="text-[11px] text-muted-foreground">
               記録が{minDays}日分たまると出ます（いま{summary.daysUsed}日分）
             </p>

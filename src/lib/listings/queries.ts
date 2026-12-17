@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { activeOrRecentSoldFilter } from "./filters";
 
 export type Listing = {
   id: string;
@@ -61,7 +62,7 @@ export async function latestFetchRuns(): Promise<FetchRun[]> {
   return ((data ?? []) as FetchRun[]).filter((r) => (seen.has(r.site) ? false : (seen.add(r.site), true)));
 }
 
-/** 全カードの販売中の出品（ウォッチリストの最安値・お得判定に使う） */
+/** 全カードの販売中の出品と、最近売れた出品（最安値・お得判定・売れた価格の相場に使う） */
 export async function listActiveListings(): Promise<Listing[]> {
   const supabase = await createClient();
   const out: Listing[] = [];
@@ -71,7 +72,7 @@ export async function listActiveListings(): Promise<Listing[]> {
       .select(
         "id, card_id, site, external_id, url, title, image_url, price, currency, shipping_cost, shipping_currency, import_charges, import_charges_currency, status, is_excluded, first_seen_at, last_seen_at, status_changed_at",
       )
-      .eq("status", "active")
+      .or(activeOrRecentSoldFilter())
       .order("id")
       .range(page * 1000, page * 1000 + 999);
     if (error) throw new Error("出品を読み込めませんでした");

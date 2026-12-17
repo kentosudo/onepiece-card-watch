@@ -1,6 +1,7 @@
 /**
  * お得な出品を LINE で知らせる処理の本体。scripts/notify-line.ts（毎時）と、スニダンのメール取り込み（届いたとき）から使う。
  */
+import { activeOrRecentSoldFilter } from "../listings/filters";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { buildDealMessage, type DealMessageItem } from "./flex";
 import { pushLine } from "./line";
@@ -64,8 +65,8 @@ export async function runNotifyForUser(db: SupabaseClient, userId: string, gameI
 
   const listings = await selectAll<ListingRow>((a, b) =>
     db.from("listings")
-      .select("id, card_id, site, url, image_url, price, currency, shipping_cost, shipping_currency, import_charges, import_charges_currency, status, is_excluded")
-      .eq("user_id", userId).eq("game_id", gameId).eq("status", "active").order("id").range(a, b),
+      .select("id, card_id, site, url, image_url, price, currency, shipping_cost, shipping_currency, import_charges, import_charges_currency, status, is_excluded, status_changed_at")
+      .eq("user_id", userId).eq("game_id", gameId).or(activeOrRecentSoldFilter(now)).order("id").range(a, b),
   );
   const daily = await selectAll<{ listing_id: string; card_id: string; date: string; total_jpy: number }>((a, b) =>
     db.from("listing_daily_prices").select("listing_id, card_id, date, total_jpy")
@@ -78,7 +79,7 @@ export async function runNotifyForUser(db: SupabaseClient, userId: string, gameI
   const candidates: (DealCandidate & { item: DealMessageItem })[] = [];
   for (const card of cards) {
     const cardListings = listings.filter((l) => l.card_id === card.id);
-    if (!cardListings.length) continue;
+    if (!cardListings.some((l) => l.status === "active")) continue;
     const cardDaily: DailyPrice[] = daily.filter((d) => d.card_id === card.id).map((d) => ({ listingId: d.listing_id, date: d.date, totalJpy: d.total_jpy }));
     const { evaluations } = evaluateCard({ listings: cardListings, daily: cardDaily, excludedIds: excluded, settings: cost, fx, thresholdPct: card.alert_threshold_pct, today });
     for (const l of cardListings) {

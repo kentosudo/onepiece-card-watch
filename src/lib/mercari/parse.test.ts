@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { uniqueByExternalId, buildSearchUrl, detectBlock, inRotation, isGoneFromSearch, isPriceChanged, normalizeMercariItem, parseMercariPrice, parseYen } from "./parse";
+import { soldAt, uniqueByExternalId, buildSearchUrl, detectBlock, inRotation, isGoneFromSearch, isPriceChanged, normalizeMercariItem, parseMercariPrice, parseYen } from "./parse";
 
 const settings = { enabled: true, query_template: "{card_number} PSA10", sort: "price", order: "asc", wait_seconds: 6, rotation_hours: 3, max_items: 120 };
 
@@ -76,3 +76,34 @@ describe("メルカリの読み取り", () => {
     expect(uniqueByExternalId([{ external_id: "m1" }, { external_id: "m2" }, { external_id: "m1" }]).map((l) => l.external_id)).toEqual(["m1", "m2"]);
   });
 });
+
+describe("売れた日時", () => {
+  const NOW = "2026-12-18T00:00:00Z";
+  it("販売中だった出品は今、なくなった判定済みならその時刻", () => {
+    expect(soldAt({ status: "active", status_changed_at: null }, false, NOW)).toBe(NOW);
+    expect(soldAt({ status: "removed", status_changed_at: "2026-12-17T00:00:00Z" }, true, NOW)).toBe("2026-12-17T00:00:00Z");
+  });
+  it("初回の検索で初めて見た売り切れは日付不明、2回目以降は今", () => {
+    expect(soldAt(undefined, true, NOW)).toBeNull();
+    expect(soldAt(undefined, false, NOW)).toBe(NOW);
+  });
+  it("売り切れの検索 URL は sold_out・新しい順", () => {
+    const u = new URL(buildSearchUrl("OP05-119", { enabled: true, query_template: "{card_number} PSA10", sort: "price", order: "desc", wait_seconds: 5, rotation_hours: 3, max_items: 60 }, "sold"));
+    expect(u.searchParams.get("status")).toBe("sold_out");
+    expect(u.searchParams.get("sort")).toBe("created_time");
+  });
+});
+
+describe("売り切れのショップ商品", () => {
+  const item = { href: "/shops/product/2JaKgKYZk5277rHUrn5sBS", text: "SOLD ¥ 566,500 【PSA10】ルフィ (コミパラ) {EB02-061}", alt: "【PSA10】ルフィ (コミパラ) {EB02-061}のサムネイル 売り切れ", img: null };
+  it("売り切れ用ではショップ商品も読み、タイトルの「売り切れ」を外す", () => {
+    const n = normalizeMercariItem(item, null, 0, true)!;
+    expect(n.external_id).toBe("shop-2JaKgKYZk5277rHUrn5sBS");
+    expect(n.price).toBe(566500);
+    expect(n.title).toBe("【PSA10】ルフィ (コミパラ) {EB02-061}");
+  });
+  it("販売中の取得ではショップ商品は読まない", () => {
+    expect(normalizeMercariItem(item)).toBeNull();
+  });
+});
+

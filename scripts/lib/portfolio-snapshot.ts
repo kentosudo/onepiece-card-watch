@@ -1,4 +1,5 @@
 /** ポートフォリオの今日の評価額を記録する（record:daily から呼ぶ） */
+import { activeOrRecentSoldFilter } from "../../src/lib/listings/filters";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { parseSellSettings, SELL_SETTING_KEYS, summarize, valueHolding, type Holding } from "../../src/lib/portfolio/calc";
 import type { FxRates } from "../../src/lib/pricing/effective";
@@ -30,8 +31,8 @@ export async function recordPortfolioSnapshots(db: SupabaseClient, fx: FxRates, 
 
     const [{ data: listings }, { data: daily }, { data: excludedRows }] = await Promise.all([
       db.from("listings")
-        .select("id, card_id, site, price, currency, shipping_cost, shipping_currency, import_charges, import_charges_currency, status, is_excluded")
-        .eq("status", "active").in("card_id", cardIds).limit(5000),
+        .select("id, card_id, site, price, currency, shipping_cost, shipping_currency, import_charges, import_charges_currency, status, is_excluded, status_changed_at")
+        .or(activeOrRecentSoldFilter()).in("card_id", cardIds).limit(5000),
       db.from("listing_daily_prices").select("listing_id, card_id, date, total_jpy")
         .in("card_id", cardIds).gte("date", addDays(today, -(cost["deal.rules"].market_days - 1))).limit(20000),
       db.from("listings").select("id").eq("is_excluded", true).in("card_id", cardIds).limit(5000),

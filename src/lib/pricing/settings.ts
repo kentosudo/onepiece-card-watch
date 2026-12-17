@@ -31,8 +31,14 @@ export const costSettingsSchema = z.object({
     min_days: z.number().int().min(1),
     level_days: z.number().int().min(1),
     change_days: z.number().int().min(1),
-    /** 相場の決め方: lowest_now = 3サイトの今の最安値（判定する出品自身は除く）/ median = 直近の日次最安値の中央値 */
-    market_mode: z.enum(["lowest_now", "median"]).default("median"),
+    /**
+     * 相場の決め方:
+     *  sold_lowest = 直近 sold_days 日に売れた価格の最安値（売れた記録がなければ lowest_now で代用）
+     *  lowest_now  = 3サイトの今の最安値（判定する出品自身は除く）
+     *  median      = 直近の日次最安値の中央値
+     */
+    market_mode: z.enum(["sold_lowest", "lowest_now", "median"]).default("median"),
+    sold_days: z.number().int().min(1).default(30),
   }),
 });
 

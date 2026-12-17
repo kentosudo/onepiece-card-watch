@@ -73,7 +73,7 @@ async function DealList() {
       <EmptyState
         icon={<Sparkles />}
         title="いまお得な出品はありません"
-        description="相場より安い出品が見つかると、ここにお得な順で並びます。相場は eBay・メルカリ・スニダンの今の最安値（その出品自身は除く）です。"
+        description="相場より安い出品が見つかると、ここにお得な順で並びます。相場はメルカリで直近30日に売れた価格の最安値です（記録がないうちは3サイトの今の最安値で代用）。"
         action={
           <Link href="/watchlist" className={buttonVariants({ variant: "outline", className: "mt-2 h-11 px-5 text-base" })}>
             ウォッチリストを見る

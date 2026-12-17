@@ -60,7 +60,7 @@ async function WatchlistContent() {
       prices[c.id] = {
         imageUrl: pickListingImage(listings.filter((l) => l.card_id === c.id), summary.cheapest?.listingId),
         cheapestJpy: summary.cheapest?.totalJpy ?? null,
-        marketJpy: summary.marketMode === "lowest_now" ? null : summary.marketJpy,
+        marketJpy: summary.marketSource === "lowest_now" ? null : summary.marketJpy,
         rank: summary.bestRank,
         discountPct: summary.bestDiscountPct,
       };
@@ -72,7 +72,7 @@ async function WatchlistContent() {
       <FetchStatus />
       <WatchlistView cards={cards} prices={prices} />
       <p className="text-xs text-muted-foreground">
-        最安値は送料・手数料・関税などを含めた実質の金額（円）です。相場は eBay・メルカリ・スニダンの今の最安値です。
+        最安値は送料・手数料・関税などを含めた実質の金額（円）です。相場はメルカリで直近30日に売れた価格の最安値です（記録がないうちは3サイトの今の最安値で代用）。
       </p>
     </>
   );

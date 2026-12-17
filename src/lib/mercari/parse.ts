@@ -14,14 +14,21 @@ export type MercariSearchSettings = {
   max_items: number; // 1回の検索で読む最大件数
   price_min_jpy?: number | null; // これより安い出品は検索しない（通常版の安い鑑定品で埋まらないように）
   usd_markup_pct?: number | null; // 海外表示の US$ がメルカリ独自レートで割高になっている分（%）。円に戻すときに差し引く
+  sold_enabled?: boolean | null; // 売り切れ（売れた価格）も読むか。相場に使う。未設定なら読む
 };
 
 /** ページから取り出した生の値 */
 export type RawMercariItem = { href: string; text: string; alt: string | null; img: string | null };
 
-export function buildSearchUrl(cardNumber: string, s: MercariSearchSettings): string {
+/**
+ * 検索ページの URL。sold = 売り切れの検索（新しく出品された順。売れた価格を相場に使う）
+ */
+export function buildSearchUrl(cardNumber: string, s: MercariSearchSettings, kind: "on_sale" | "sold" = "on_sale"): string {
   const q = s.query_template.replace("{card_number}", cardNumber);
-  const p = new URLSearchParams({ keyword: q, status: "on_sale", sort: s.sort, order: s.order });
+  const p =
+    kind === "sold"
+      ? new URLSearchParams({ keyword: q, status: "sold_out", sort: "created_time", order: "desc" })
+      : new URLSearchParams({ keyword: q, status: "on_sale", sort: s.sort, order: s.order });
   if (s.price_min_jpy) p.set("price_min", String(Math.floor(s.price_min_jpy)));
   return `https://jp.mercari.com/search?${p.toString()}`;
 }
@@ -56,15 +63,26 @@ export function isPriceChanged(oldJpy: number, newJpy: number, converted: boolea
 
 /** サムネイルの代替テキスト「〇〇のサムネイル」→ タイトル。なければ表示文字から金額を除いたもの */
 export function parseTitle(item: RawMercariItem): string {
-  const fromAlt = item.alt?.replace(/のサムネイル$/, "").trim();
+  const fromAlt = item.alt?.replace(/のサムネイル(\s*売り切れ)?$/, "").trim();
   if (fromAlt) return fromAlt;
   return item.text.replace(/[¥￥]\s*[\d,]+/, "").replace(/\s+/g, " ").trim();
 }
 
-/** 生の値 → 保存する形。メルカリの個人出品（/item/m…）だけを扱う */
-export function normalizeMercariItem(item: RawMercariItem, usdJpy: number | null = null, usdMarkupPct = 0): (NormalizedListing & { converted: boolean }) | null {
-  const m = /^\/item\/(m\d+)/.exec(item.href);
-  if (!m) return null; // ショップ出品などは対象外
+/**
+ * 生の値 → 保存する形。販売中はメルカリの個人出品（/item/m…）だけを扱う。
+ * allowShops = true（売り切れの記録用）のときはメルカリショップの商品（/shops/product/…）も扱う（実際に売れた価格なので）
+ */
+export function normalizeMercariItem(
+  item: RawMercariItem,
+  usdJpy: number | null = null,
+  usdMarkupPct = 0,
+  allowShops = false,
+): (NormalizedListing & { converted: boolean }) | null {
+  const personal = /^\/item\/(m\d+)/.exec(item.href);
+  const shop = allowShops ? /^\/shops\/product\/([A-Za-z0-9]+)/.exec(item.href) : null;
+  if (!personal && !shop) return null; // ショップ出品などは対象外
+  const externalId = personal ? personal[1] : `shop-${shop![1]}`;
+  const url = personal ? `https://jp.mercari.com/item/${personal[1]}` : `https://jp.mercari.com/shops/product/${shop![1]}`;
   if (/^\s*(現在|Current)/i.test(item.text)) return null; // オークション（入札中の価格）は即購入できないので対象外
   const parsed = parseMercariPrice(item.text, usdJpy, usdMarkupPct);
   const title = parseTitle(item);
@@ -72,8 +90,8 @@ export function normalizeMercariItem(item: RawMercariItem, usdJpy: number | null
   const price = parsed.jpy;
   return {
     converted: parsed.converted,
-    external_id: m[1],
-    url: `https://jp.mercari.com/item/${m[1]}`,
+    external_id: externalId,
+    url,
     title,
     image_url: item.img?.startsWith("https://") ? item.img : null,
     price,
@@ -133,4 +151,19 @@ export function inRotation(index: number, now: Date, rotationHours: number): boo
 export function uniqueByExternalId<T extends { external_id: string }>(list: T[]): T[] {
   const seen = new Set<string>();
   return list.filter((l) => (seen.has(l.external_id) ? false : (seen.add(l.external_id), true)));
+}
+
+/**
+ * 売り切れで見つけた出品の「売れた日時」を決める。
+ * - 前から知っている販売中の出品 → 今（なくなったと判定済みならその時刻）
+ * - 初めて見る出品で、このカード番号の売り切れ検索が初回 → 日付不明（null。相場に使わない）
+ * - 初めて見る出品で、2回目以降 → 今（前回から今回の間に売れた）
+ */
+export function soldAt(
+  old: { status: string; status_changed_at: string | null } | undefined,
+  firstScan: boolean,
+  now: string,
+): string | null {
+  if (old) return old.status === "removed" && old.status_changed_at ? old.status_changed_at : now;
+  return firstScan ? null : now;
 }
