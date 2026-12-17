@@ -95,6 +95,9 @@ export async function recordSales(
   const today = toJstDate(new Date());
   const extracted = await extractSales({ apiKey, settings, today, image: input.image, text: input.text });
   const sales = cleanSales(extracted, settings.condition_keyword, today);
+  // 本番の記録（Vercel のログ）に、読み取った中身を残す（原因調べ用）
+  console.log("販売履歴の読み取り結果", JSON.stringify({ card_number: extracted.card_number, item_name: extracted.item_name, sales: extracted.sales.length, kept: sales.length }));
+  const readLabel = `読み取った商品: ${extracted.item_name || "（読めず）"}／番号: ${extracted.card_number || "（読めず）"}`;
 
   const { data: cards, error } = await db
     .from("cards")
@@ -117,7 +120,12 @@ export async function recordSales(
       variantPriority: settingsMap.get("match.variant_priority") as string[],
     };
     const found = findCardForSales(cards as CardRow[], extracted, rules, settings.condition_keyword);
-    if (!found.card) return { ok: false, message: `${found.reason}。カードの画面から「販売履歴を貼り付け」で記録することもできます。` };
+    if (!found.card) {
+      return {
+        ok: false,
+        message: `${found.reason}。\n${readLabel}\n番号が写った画面（商品名の下に番号が出ている所まで）で、もう一度送ってみてください。`,
+      };
+    }
     card = found.card;
   }
 
