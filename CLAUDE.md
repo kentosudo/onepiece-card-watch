@@ -23,6 +23,7 @@
   ブロック検知で停止してログとLINE通知。サイトごとのアダプターに分離。フェーズ6冒頭で1件だけ取得テスト
 - 相場 = メルカリで直近30日に売れた価格の最安値（2026-12-18 Kento の指定）。売れた記録がないカードは「3サイトの今の最安値（判定する出品自身は除く）」で代用。
   設定 `deal.rules.market_mode`（sold_lowest / lowest_now / median）と `sold_days` で切り替え可。
+  代用中のカードは LINE 通知しない（`deal.rules.notify_on_fallback`=false。Kento 選択）。スニダンはメールが60分より古い出品を通知しない
   eBay の売れた価格は限定公開 API（Marketplace Insights・要審査）、スニダンは規約で不可のため使っていない
 - メルカリの売り切れ: `fetch:mercari` が販売中に続けて売り切れ検索（新しい順・ショップ商品も含む）を読み、listings に status=sold で保存。
   カード番号ごとの初回は売れた日が分からないので status_changed_at=null（相場に使わない）。初回の記録は設定 `mercari.sold_baseline`

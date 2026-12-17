@@ -8,7 +8,7 @@ import { pushLine } from "./line";
 import { jstDayAndMonthStart, notifySettingsSchema, selectNotifications, type DealCandidate, type PastNotification } from "./select";
 import { addDays, toJstDate, type DailyPrice } from "../pricing/market";
 import { parseCostSettings } from "../pricing/settings";
-import { evaluateCard, type SummaryListing } from "../pricing/summary";
+import { evaluateCard, type CardSummary, type SummaryListing } from "../pricing/summary";
 
 const SITE_NAMES: Record<string, string> = { ebay: "eBay", mercari: "メルカリ", snkrdunk: "スニダン" };
 
@@ -83,7 +83,8 @@ export async function runNotifyForUser(db: SupabaseClient, userId: string, gameI
     const cardListings = listings.filter((l) => l.card_id === card.id);
     if (!cardListings.some((l) => l.status === "active")) continue;
     const cardDaily: DailyPrice[] = daily.filter((d) => d.card_id === card.id).map((d) => ({ listingId: d.listing_id, date: d.date, totalJpy: d.total_jpy }));
-    const { evaluations } = evaluateCard({ listings: cardListings, daily: cardDaily, excludedIds: excluded, settings: cost, fx, thresholdPct: card.alert_threshold_pct, today });
+    const { evaluations, summary } = evaluateCard({ listings: cardListings, daily: cardDaily, excludedIds: excluded, settings: cost, fx, thresholdPct: card.alert_threshold_pct, today });
+    if (!shouldNotifyCard(summary, rules.notify_on_fallback)) continue; // 相場が代用（今の最安値）のカードは通知しない
     for (const l of cardListings) {
       if (isStaleMailListing(l, snkrdunkMaxAgeMin, now)) continue; // 古いお知らせメールの出品は通知しない（もう売れている可能性が高い）
       const ev = evaluations.get(l.id);
@@ -157,4 +158,10 @@ export async function runNotifyForUser(db: SupabaseClient, userId: string, gameI
 export function isStaleMailListing(l: { site: string; last_seen_at: string }, maxAgeMin: number, now: Date): boolean {
   if (l.site !== "snkrdunk") return false;
   return now.getTime() - new Date(l.last_seen_at).getTime() > maxAgeMin * 60e3;
+}
+
+/** 相場を「売れた価格」にしているのに記録がなく代用中のカードは、設定で許したときだけ通知する */
+export function shouldNotifyCard(summary: Pick<CardSummary, "marketMode" | "marketSource">, notifyOnFallback: boolean): boolean {
+  if (summary.marketMode !== "sold_lowest") return true;
+  return summary.marketSource === "sold" || notifyOnFallback;
 }

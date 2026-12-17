@@ -39,6 +39,8 @@ export const costSettingsSchema = z.object({
      */
     market_mode: z.enum(["sold_lowest", "lowest_now", "median"]).default("median"),
     sold_days: z.number().int().min(1).default(30),
+    /** sold_lowest で売れた記録がなく「今の最安値」で代用しているカードも LINE 通知するか（false = 画面表示だけ） */
+    notify_on_fallback: z.boolean().default(false),
   }),
 });
 

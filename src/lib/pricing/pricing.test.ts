@@ -9,7 +9,7 @@ const S: CostSettings = {
   "cost.import_tax": { taxable_ratio: 0.6, exempt_limit_jpy: 10000, duty_pct: 3.2, consumption_tax_pct: 10, handling_fee_jpy: 0 },
   "cost.mercari": { payment_fee_jpy: 0, default_shipping_jpy: 0 },
   "cost.snkrdunk": { buyer_fee_pct: 0, shipping_jpy: 300 },
-  "deal.rules": { default_threshold_pct: 15, great_multiplier: 2, market_days: 7, min_days: 3, level_days: 90, change_days: 30, market_mode: "median", sold_days: 30 },
+  "deal.rules": { default_threshold_pct: 15, great_multiplier: 2, market_days: 7, min_days: 3, level_days: 90, change_days: 30, market_mode: "median", sold_days: 30, notify_on_fallback: false },
 };
 const FX = { USD: 150 };
 
