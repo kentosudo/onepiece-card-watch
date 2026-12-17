@@ -12,12 +12,30 @@ type CardRow = MatchCard & { name: string };
 
 export type RecordResult = { ok: boolean; message: string; cardId?: string; created?: number };
 
+/** 名前を比べやすくする（全角半角・空白・中黒・かっこの違いをなくし、末尾の [番号] を除く） */
+export function normalizeCardName(name: string): string {
+  return name
+    .normalize("NFKC")
+    .replace(/\[[^\]]*\]\s*$/, "")
+    .replace(/[\s・･·()（）]/g, "")
+    .toLowerCase();
+}
+
 /** 読み取った商品名・番号から、監視カードのどれかを決める */
 export function findCardForSales(cards: CardRow[], ex: Pick<Extracted, "card_number" | "item_name">, rules: MatchRules, conditionKeyword: string) {
   const label = [ex.item_name, ex.card_number].filter(Boolean).join(" ");
-  if (!label) return { card: null, reason: "画面からカード番号を読み取れませんでした" } as const;
+  if (!label) return { card: null, reason: "画面からカード番号も商品名も読み取れませんでした" } as const;
   const candidates = cards.filter((c) => hasCardNumber(label, c.card_number));
-  if (candidates.length === 0) return { card: null, reason: `カード番号（${ex.card_number ?? "不明"}）が監視リストにありません` } as const;
+  if (candidates.length === 0) {
+    // 販売履歴の画面には番号が出ないことがあるので、スニダンの正式名称（カード名）で探す
+    const want = ex.item_name ? normalizeCardName(ex.item_name) : "";
+    const byName = want ? cards.filter((c) => normalizeCardName(c.name) === want) : [];
+    if (byName.length === 1) return { card: byName[0], reason: null } as const;
+    if (byName.length > 1) {
+      return { card: null, reason: `同じ名前のカードが${byName.length}枚あり（${byName.map((c) => c.card_number).join("・")}）、番号がないとどれか決められませんでした` } as const;
+    }
+    return { card: null, reason: ex.card_number ? `カード番号（${ex.card_number}）が監視リストにありません` : "カード番号が読み取れず、商品名でも監視リストのカードが見つかりませんでした" } as const;
+  }
   const num = candidates[0].card_number;
   const same = candidates.filter((c) => c.card_number === num);
   if (same.length === 1) return { card: same[0], reason: null } as const;
