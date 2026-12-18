@@ -7,6 +7,12 @@ const cards = [
   { ...base, id: "luffy1", card_number: "OP05-119", name: "モンキー・D・ルフィ SEC-SP (コミパラ) [OP05-119]" },
   { ...base, id: "luffy2", card_number: "OP09-119", name: "モンキー・D・ルフィ SEC-SP (コミパラ) [OP09-119]" },
 ];
+const more = [
+  { ...base, id: "ace", card_number: "OP13-119", name: "ポートガス・Ｄ・エース SEC-SP (コミパラ) [OP13-119]" },
+  { ...base, id: "ace-red", card_number: "OP13-119", variant: "レッドスーパーパラレル", name: "ポートガス・D・エース" },
+  { ...base, id: "mihawk", card_number: "OP14-119", name: "ジュラキュール・ミホーク" },
+  { ...base, id: "zoro", card_number: "OP06-118", name: "ロロノア・ゾロ SEC-SP (コミパラ) [OP06-118]" },
+];
 const rules = { globalExcludeKeywords: [], variantAliases: {}, variantPriority: [] };
 
 describe("販売履歴のカードを決める", () => {
@@ -21,5 +27,18 @@ describe("販売履歴のカードを決める", () => {
     const r = findCardForSales(cards, { card_number: null, item_name: "モンキー・D・ルフィ SEC-SP (コミパラ)" }, rules, "PSA10");
     expect(r.card).toBeNull();
     expect(r.reason).toContain("2枚");
+  });
+
+  it("「…」で省略された名前でも、前の部分が合うカードを探す", () => {
+    const all = [...cards, ...more];
+    expect(findCardForSales(all, { card_number: null, item_name: "ポートガス・D・エース SEC-SP (コミパ..." }, rules, "PSA10").card?.id).toBe("ace");
+    expect(findCardForSales(all, { card_number: null, item_name: "ジュラキュール・ミホーク SEC-SP (コミ…" }, rules, "PSA10").card?.id).toBe("mihawk");
+  });
+
+  it("番号が途中まで（OP06-）なら、名前の候補をその頭で絞る", () => {
+    const all = [...cards, ...more];
+    expect(findCardForSales(all, { card_number: "OP06-", item_name: "サンジ SEC-SP (コミ…" }, rules, "PSA10").card?.id).toBe("sanji");
+    const r = findCardForSales(all, { card_number: "OP05-", item_name: "モンキー・D・ルフィ SEC-SP (コ…" }, rules, "PSA10");
+    expect(r.card?.id).toBe("luffy1");
   });
 });

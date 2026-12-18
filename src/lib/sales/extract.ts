@@ -5,7 +5,18 @@
  */
 import { z } from "zod";
 
-export type SalesSettings = { enabled: boolean; model: string; condition_keyword: string };
+export type SalesSettings = {
+  enabled: boolean;
+  model: string;
+  /** 混み合って断られたときに使う予備のモデル */
+  fallback_models?: string[];
+  condition_keyword: string;
+};
+
+/** 混み合い・回数制限（やり直せば通ることがある） */
+export function isRetryableStatus(status: number): boolean {
+  return status === 429 || status === 500 || status === 503 || status === 504;
+}
 
 export const extractedSchema = z.object({
   card_number: z.string().nullable().optional(),
@@ -49,6 +60,7 @@ export function buildPrompt(today: string, conditionKeyword: string): string {
     "これはトレーディングカードの売買サイト「スニダン」の、ある商品の販売履歴（実際に売れた取引の一覧）です。",
     "商品のカード番号（例 OP01-016。商品名の末尾の [ ] の中や、カード画像の右下などに書かれていることが多い）と商品名（画面に表示されているとおり）、そして販売履歴の各取引の「売れた日」「金額（円）」「状態」を取り出してください。",
     `状態が「${conditionKeyword}」の取引だけを含めてください。それ以外の状態の取引や、出品中（まだ売れていない）の価格は含めないでください。`,
+    "商品名が「…」で省略されているときは、見えている部分をそのまま書いてください。カード番号が途中までしか見えないときは、見えている部分だけを書いてください。",
     "「1日前」「3時間前」のような書き方は、今日の日付から計算して YYYY-MM-DD にしてください。日付が読めない取引は date を null にしてください。",
     "金額はカンマや円記号を除いた整数にしてください。販売履歴が見当たらなければ sales を空の配列にしてください。",
   ].join("\n");
@@ -65,22 +77,40 @@ export async function extractSales(opts: {
   const parts: unknown[] = [{ text: buildPrompt(opts.today, opts.settings.condition_keyword) }];
   if (opts.image) parts.push({ inlineData: { mimeType: opts.image.mimeType, data: opts.image.base64 } });
   if (opts.text) parts.push({ text: `--- ここから販売履歴 ---\n${opts.text.slice(0, 20000)}` });
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(opts.settings.model)}:generateContent`,
-    {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-goog-api-key": opts.apiKey },
-      body: JSON.stringify({
-        contents: [{ parts }],
-        generationConfig: { responseMimeType: "application/json", responseSchema: RESPONSE_SCHEMA, temperature: 0 },
-      }),
-    },
-  );
-  const json = (await res.json().catch(() => null)) as {
+  const body = JSON.stringify({
+    contents: [{ parts }],
+    generationConfig: { responseMimeType: "application/json", responseSchema: RESPONSE_SCHEMA, temperature: 0 },
+  });
+  // 混み合っていたら、少し待ってやり直す → それでもだめなら予備のモデルで読む（合計で数十秒以内）
+  const models = [opts.settings.model, opts.settings.model, ...(opts.settings.fallback_models ?? [])];
+  type GeminiResponse = {
     candidates?: { content?: { parts?: { text?: string }[] } }[];
     error?: { message?: string };
-  } | null;
-  if (!res.ok) throw new Error(`画像の読み取りに失敗しました（${res.status}）: ${json?.error?.message?.slice(0, 200) ?? ""}`);
+  };
+  let json: GeminiResponse | null = null;
+  let lastError = "";
+  for (const [i, model] of models.entries()) {
+    if (i > 0) await new Promise((r) => setTimeout(r, i === 1 ? 2000 : 1000));
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-goog-api-key": opts.apiKey },
+      body,
+    });
+    const j = (await res.json().catch(() => null)) as GeminiResponse | null;
+    if (res.ok) {
+      json = j;
+      break;
+    }
+    lastError = `${res.status}: ${j?.error?.message?.slice(0, 120) ?? ""}`;
+    if (!isRetryableStatus(res.status)) break;
+  }
+  if (!json) {
+    throw new Error(
+      lastError.startsWith("503") || lastError.startsWith("429")
+        ? "AI（Google）が混み合っていて読み取れませんでした。数分おいて、同じ画像をもう一度送ってください"
+        : `画像の読み取りに失敗しました（${lastError}）`,
+    );
+  }
   const text = json?.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
   const parsed = extractedSchema.safeParse(JSON.parse(text || "{}"));
   if (!parsed.success) throw new Error("読み取った結果の形が想定と違いました");

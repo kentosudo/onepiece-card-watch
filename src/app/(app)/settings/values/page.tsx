@@ -37,6 +37,7 @@ const LABELS: Record<string, string> = {
   market_mode: "相場の決め方（sold_lowest = 売れた価格の最安値 / lowest_now = 3サイトの今の最安値 / median = 日次最安値の中央値）",
   sold_days: "売れた価格を見る日数",
   model: "読み取りに使う AI（Gemini）のモデル名",
+  fallback_models: "混み合っているときに使う予備のモデル",
   condition_keyword: "記録する状態（例 PSA10）",
   notify_on_fallback: "売れた記録がないカード（今の最安値で代用中）も LINE で知らせる",
   notify_max_age_minutes: "この分数より古いメールの出品は通知しない",

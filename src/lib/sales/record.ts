@@ -12,13 +12,45 @@ type CardRow = MatchCard & { name: string };
 
 export type RecordResult = { ok: boolean; message: string; cardId?: string; created?: number };
 
-/** 名前を比べやすくする（全角半角・空白・中黒・かっこの違いをなくし、末尾の [番号] を除く） */
+/** 名前を比べやすくする（全角半角・空白・中黒・かっこの違いをなくし、末尾の [番号] と省略の「…」を除く） */
 export function normalizeCardName(name: string): string {
   return name
     .normalize("NFKC")
+    .replace(/(\.{2,}|…)+\s*$/, "")
+    .replace(/\[[^\]]*\]?\s*$/, "")
     .replace(/\[[^\]]*\]\s*$/, "")
     .replace(/[\s・･·()（）]/g, "")
     .toLowerCase();
+}
+
+/** 途中までしか読めなかった番号（例 OP06-）の頭の部分。番号として使えなければ空 */
+function numberPrefix(raw: string | null | undefined): string {
+  const m = /^([A-Z]+\d*)(-\d{0,2})?/.exec((raw ?? "").normalize("NFKC").toUpperCase().replace(/\s/g, ""));
+  return m ? m[0] : "";
+}
+
+/**
+ * 商品名でカードを探す。スニダンのアプリは長い名前を「…」で省略するので、
+ * まず「カード名が読み取った名前で始まる」カード、なければ「読み取った名前がカード名で始まる」カードを候補にする。
+ */
+export function findCardsByName<T extends { name: string; card_number: string; variant: string }>(cards: T[], itemName: string, rawNumber?: string | null): T[] {
+  const want = normalizeCardName(itemName);
+  if (want.length < 2) return [];
+  let hits = cards.filter((c) => normalizeCardName(c.name).startsWith(want));
+  if (hits.length === 0) {
+    hits = cards.filter((c) => {
+      const n = normalizeCardName(c.name);
+      return n.length >= 2 && want.startsWith(n);
+    });
+    // 名前が短いカード（例「サボ」）は別バージョンにも当たるので、コミパラと書かれていればコミパラに絞る
+    if (/コミパ|コミック/.test(want)) hits = hits.filter((c) => /コミック|コミパ/.test(c.variant));
+  }
+  const prefix = numberPrefix(rawNumber);
+  if (hits.length > 1 && prefix) {
+    const narrowed = hits.filter((c) => c.card_number.startsWith(prefix));
+    if (narrowed.length > 0) hits = narrowed;
+  }
+  return hits;
 }
 
 /** 読み取った商品名・番号から、監視カードのどれかを決める */
@@ -28,13 +60,16 @@ export function findCardForSales(cards: CardRow[], ex: Pick<Extracted, "card_num
   const candidates = cards.filter((c) => hasCardNumber(label, c.card_number));
   if (candidates.length === 0) {
     // 販売履歴の画面には番号が出ないことがあるので、スニダンの正式名称（カード名）で探す
-    const want = ex.item_name ? normalizeCardName(ex.item_name) : "";
-    const byName = want ? cards.filter((c) => normalizeCardName(c.name) === want) : [];
+    const byName = ex.item_name ? findCardsByName(cards, ex.item_name, ex.card_number) : [];
     if (byName.length === 1) return { card: byName[0], reason: null } as const;
     if (byName.length > 1) {
-      return { card: null, reason: `同じ名前のカードが${byName.length}枚あり（${byName.map((c) => c.card_number).join("・")}）、番号がないとどれか決められませんでした` } as const;
+      return { card: null, reason: `名前の合うカードが${byName.length}枚あり（${byName.map((c) => c.card_number).join("・")}）、番号がないとどれか決められませんでした` } as const;
     }
-    return { card: null, reason: ex.card_number ? `カード番号（${ex.card_number}）が監視リストにありません` : "カード番号が読み取れず、商品名でも監視リストのカードが見つかりませんでした" } as const;
+    const full = ex.card_number && /^[A-Z]+\d*-\d{3}$/.test(ex.card_number.normalize("NFKC").toUpperCase().trim());
+    return {
+      card: null,
+      reason: full ? `カード番号（${ex.card_number}）が監視リストにありません` : "カード番号が読み取れず、商品名でも監視リストのカードが見つかりませんでした",
+    } as const;
   }
   const num = candidates[0].card_number;
   const same = candidates.filter((c) => c.card_number === num);
