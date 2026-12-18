@@ -6,11 +6,120 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { hasCardNumber, matchTitle, type MatchCard, type MatchRules } from "../matching/title";
 import { loadSettingsMap } from "../notify/run";
 import { toJstDate } from "../pricing/market";
-import { cleanSales, extractSales, saleExternalIds, type Extracted, type Sale, type SalesSettings } from "./extract";
+import { cleanSales, extractSales, pickCandidateByReference, saleExternalIds, type Extracted, type Sale, type SalesSettings } from "./extract";
 
 type CardRow = MatchCard & { name: string };
 
-export type RecordResult = { ok: boolean; message: string; cardId?: string; created?: number };
+export type RecordResult = {
+  ok: boolean;
+  message: string;
+  cardId?: string;
+  created?: number;
+  /** どのカードか決められなかったとき、LINE のボタンで選んでもらう候補 */
+  choices?: { pendingId: string; cardId: string; label: string }[];
+};
+
+type Img = { mimeType: string; base64: string };
+
+/** 見本画像・選択待ちの画像を置く場所（Supabase Storage の非公開バケット） */
+export const REF_BUCKET = "sales-refs";
+const PENDING_KEY = "snkrdunk.sales_pending";
+
+type Pending = { sales: Sale[]; candidates: string[]; image_path: string | null; created_at: string };
+
+async function ensureBucket(db: SupabaseClient) {
+  const { data } = await db.storage.getBucket(REF_BUCKET);
+  if (!data) {
+    const { error } = await db.storage.createBucket(REF_BUCKET, { public: false });
+    if (error && !/already exists/i.test(error.message)) throw new Error(`画像の置き場所を作れませんでした: ${error.message}`);
+  }
+}
+
+function extOf(mimeType: string) {
+  return mimeType.includes("png") ? "png" : mimeType.includes("webp") ? "webp" : "jpg";
+}
+
+/** カードの見本画像（新しいものから最大 n 枚） */
+async function loadReferences(db: SupabaseClient, cardId: string, n = 1): Promise<Img[]> {
+  const { data } = await db.storage.from(REF_BUCKET).list(`refs/${cardId}`, { limit: 20, sortBy: { column: "created_at", order: "desc" } });
+  const out: Img[] = [];
+  for (const f of (data ?? []).slice(0, n)) {
+    const { data: blob } = await db.storage.from(REF_BUCKET).download(`refs/${cardId}/${f.name}`);
+    if (!blob) continue;
+    out.push({ mimeType: blob.type || "image/jpeg", base64: Buffer.from(await blob.arrayBuffer()).toString("base64") });
+  }
+  return out;
+}
+
+async function loadPendingMap(db: SupabaseClient, owner: { userId: string; gameId: string }): Promise<Record<string, Pending>> {
+  const { data } = await db.from("settings").select("value").eq("user_id", owner.userId).eq("game_id", owner.gameId).eq("key", PENDING_KEY).maybeSingle();
+  return (data?.value as Record<string, Pending> | undefined) ?? {};
+}
+
+async function savePendingMap(db: SupabaseClient, owner: { userId: string; gameId: string }, map: Record<string, Pending>) {
+  // 7日より古いものと、多すぎる分は消す
+  const cutoff = Date.now() - 7 * 86400e3;
+  const entries = Object.entries(map)
+    .filter(([, p]) => Date.parse(p.created_at) >= cutoff)
+    .sort((a, b) => b[1].created_at.localeCompare(a[1].created_at))
+    .slice(0, 20);
+  const { error } = await db.from("settings").upsert(
+    {
+      user_id: owner.userId,
+      game_id: owner.gameId,
+      key: PENDING_KEY,
+      value: Object.fromEntries(entries),
+      description: "LINE のボタンでカードを選んでもらう途中の販売履歴（自動で使う。手で変えない）",
+      needs_review: false,
+    },
+    { onConflict: "user_id,game_id,key" },
+  );
+  if (error) throw new Error(`選択待ちの記録を保存できませんでした: ${error.message}`);
+}
+
+function choiceLabel(c: CardRow) {
+  return `${c.card_number} ${c.variant}`.slice(0, 20);
+}
+
+function summaryLines(card: { name: string }, sales: Sale[], created: number, duplicates: number) {
+  const lowest = Math.min(...sales.map((s) => s.priceJpy));
+  const latest = [...sales].sort((a, b) => b.date.localeCompare(a.date))[0];
+  return [
+    `${card.name}`,
+    `販売履歴 ${sales.length}件を読み取りました（新しく記録 ${created}件${duplicates ? `・記録済み ${duplicates}件` : ""}）。`,
+    `最安 ¥${lowest.toLocaleString("ja-JP")}／最新 ${latest.date} ¥${latest.priceJpy.toLocaleString("ja-JP")}`,
+  ].join("\n");
+}
+
+/** LINE のボタンで選ばれたカードに記録し、そのスクショをカードの見本として残す。cardId が "none" なら取り消し */
+export async function confirmPendingSales(
+  db: SupabaseClient,
+  owner: { userId: string; gameId: string },
+  pendingId: string,
+  cardId: string,
+): Promise<RecordResult> {
+  const map = await loadPendingMap(db, owner);
+  const p = map[pendingId];
+  if (!p) return { ok: false, message: "この選択はもう使えません（記録済み・取り消し済み、または7日より前のもの）。必要なら画像をもう一度送ってください。" };
+  delete map[pendingId];
+  if (cardId === "none") {
+    await savePendingMap(db, owner, map);
+    if (p.image_path) await db.storage.from(REF_BUCKET).remove([p.image_path]);
+    return { ok: true, message: "記録しませんでした。" };
+  }
+  if (!p.candidates.includes(cardId)) return { ok: false, message: "候補にないカードです" };
+  const { data: card } = await db.from("cards").select("id, name").eq("id", cardId).eq("user_id", owner.userId).single();
+  if (!card) return { ok: false, message: "カードが見つかりません" };
+  const { created, duplicates } = await saveSales(db, owner, card, p.sales);
+  if (p.image_path) {
+    // 次から自動で見比べられるよう、このスクショをカードの見本にする
+    const to = `refs/${cardId}/${p.image_path.split("/").pop()}`;
+    const { error } = await db.storage.from(REF_BUCKET).move(p.image_path, to);
+    if (error) console.error("見本画像を保存できませんでした", error.message);
+  }
+  await savePendingMap(db, owner, map);
+  return { ok: true, cardId, created, message: `${summaryLines(card, p.sales, created, duplicates)}\n（このスクショを見本として保存しました。次からは自動で見分けます）` };
+}
 
 /** 名前を比べやすくする（全角半角・空白・中黒・かっこの違いをなくし、末尾の [番号] と省略の「…」を除く） */
 export function normalizeCardName(name: string): string {
@@ -63,7 +172,7 @@ export function findCardForSales(cards: CardRow[], ex: Pick<Extracted, "card_num
     const byName = ex.item_name ? findCardsByName(cards, ex.item_name, ex.card_number) : [];
     if (byName.length === 1) return { card: byName[0], reason: null } as const;
     if (byName.length > 1) {
-      return { card: null, reason: `名前の合うカードが${byName.length}枚あり（${byName.map((c) => c.card_number).join("・")}）、番号がないとどれか決められませんでした` } as const;
+      return { card: null, candidates: byName, reason: `名前の合うカードが${byName.length}枚あり（${byName.map((c) => c.card_number).join("・")}）、番号がないとどれか決められませんでした` } as const;
     }
     const full = ex.card_number && /^[A-Z]+\d*-\d{3}$/.test(ex.card_number.normalize("NFKC").toUpperCase().trim());
     return {
@@ -75,7 +184,7 @@ export function findCardForSales(cards: CardRow[], ex: Pick<Extracted, "card_num
   const same = candidates.filter((c) => c.card_number === num);
   if (same.length === 1) return { card: same[0], reason: null } as const;
   const r = matchTitle(`${label} ${conditionKeyword}`, same, rules);
-  if (!r.matched) return { card: null, reason: `同じ番号のカードが複数あり、どれか決められませんでした（${r.reason}）` } as const;
+  if (!r.matched) return { card: null, candidates: same, reason: `同じ番号のカードが複数あり、どれか決められませんでした（${r.reason}）` } as const;
   return { card: same.find((c) => c.id === r.cardId)!, reason: null } as const;
 }
 
@@ -173,6 +282,35 @@ export async function recordSales(
       variantPriority: settingsMap.get("match.variant_priority") as string[],
     };
     const found = findCardForSales(cards as CardRow[], extracted, rules, settings.condition_keyword);
+    if (!found.card && found.candidates && input.image && sales.length > 0) {
+      // 名前の合うカードが複数: 見本画像があれば AI に見比べさせる。決まらなければボタンで選んでもらう
+      const candidates = found.candidates as CardRow[];
+      const references: { id: string; label: string; image: Img }[] = [];
+      for (const c of candidates) for (const img of await loadReferences(db, c.id)) references.push({ id: c.id, label: choiceLabel(c), image: img });
+      const picked = await pickCandidateByReference({ apiKey, settings, screenshot: input.image, references }).catch((e) => {
+        console.error("見本との見比べに失敗", e);
+        return null;
+      });
+      console.log("見本との見比べ", JSON.stringify({ candidates: candidates.length, references: references.length, picked }));
+      if (picked) {
+        const card = candidates.find((c) => c.id === picked)!;
+        const { created, duplicates } = await saveSales(db, owner, card, sales);
+        return { ok: true, cardId: card.id, created, message: `${summaryLines(card, sales, created, duplicates)}\n（見本の画像と見比べてカードを決めました）` };
+      }
+      await ensureBucket(db);
+      const pendingId = crypto.randomUUID().slice(0, 8);
+      const path = `pending/${pendingId}.${extOf(input.image.mimeType)}`;
+      const { error: upErr } = await db.storage.from(REF_BUCKET).upload(path, Buffer.from(input.image.base64, "base64"), { contentType: input.image.mimeType });
+      if (upErr) console.error("選択待ちの画像を保存できませんでした", upErr.message);
+      const map = await loadPendingMap(db, owner);
+      map[pendingId] = { sales, candidates: candidates.map((c) => c.id), image_path: upErr ? null : path, created_at: new Date().toISOString() };
+      await savePendingMap(db, owner, map);
+      return {
+        ok: false,
+        message: `${extracted.item_name ?? "このカード"}\n名前の合うカードが${candidates.length}枚あります。下のボタンから、どのカードか選んでください（販売履歴 ${sales.length}件はまだ記録していません）。`,
+        choices: candidates.slice(0, 12).map((c) => ({ pendingId, cardId: c.id, label: choiceLabel(c) })),
+      };
+    }
     if (!found.card) {
       return {
         ok: false,
@@ -186,12 +324,5 @@ export async function recordSales(
     return { ok: false, cardId: card.id, message: `${card.name}\n${settings.condition_keyword} の販売履歴（日付と金額）を読み取れませんでした。販売履歴の一覧が写った画面で、もう一度お試しください。` };
   }
   const { created, duplicates } = await saveSales(db, owner, card, sales);
-  const lowest = Math.min(...sales.map((s) => s.priceJpy));
-  const latest = [...sales].sort((a, b) => b.date.localeCompare(a.date))[0];
-  const lines = [
-    `${card.name}`,
-    `販売履歴 ${sales.length}件を読み取りました（新しく記録 ${created}件${duplicates ? `・記録済み ${duplicates}件` : ""}）。`,
-    `最安 ¥${lowest.toLocaleString("ja-JP")}／最新 ${latest.date} ¥${latest.priceJpy.toLocaleString("ja-JP")}`,
-  ];
-  return { ok: true, cardId: card.id, created, message: lines.join("\n") };
+  return { ok: true, cardId: card.id, created, message: summaryLines(card, sales, created, duplicates) };
 }

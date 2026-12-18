@@ -60,6 +60,7 @@
 - スニダンの販売履歴: Kento が自分で開いた画面のスクショを公式LINEに送る（Webhook が画像を受けて記録）か、カード詳細の「販売履歴を貼り付けて記録」に文字を貼る。
   Gemini で PSA10 の売れた日・金額を読み、listings に site=snkrdunk・status=sold・external_id=`sale-日付-金額-n` で保存（相場の「売れた価格」に入る）。
   処理は `src/lib/sales/`、設定は `snkrdunk.sales`（model・condition_keyword）。画像は通知の送り先に登録した LINE からだけ受け付ける
+  同名カードが複数なら LINE のボタンで選ぶ → そのスクショを Storage `sales-refs` に見本保存 → 次回から見本と見比べて自動判別
 - カード画像がないときは、そのカードの出品写真（最安値の出品を優先）を表示（`src/lib/listings/image.ts`）
 - PSA の公式サイトは自動アクセスを拒否（403）。PSA 画像を使うなら公式 Public API（要トークン・鑑定番号が必要）を Kento の了承後に検討
 - 画面の色は localStorage `theme`（layout.tsx の next/script と `src/components/theme-switcher.tsx`）

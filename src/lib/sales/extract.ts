@@ -77,41 +77,7 @@ export async function extractSales(opts: {
   const parts: unknown[] = [{ text: buildPrompt(opts.today, opts.settings.condition_keyword) }];
   if (opts.image) parts.push({ inlineData: { mimeType: opts.image.mimeType, data: opts.image.base64 } });
   if (opts.text) parts.push({ text: `--- ここから販売履歴 ---\n${opts.text.slice(0, 20000)}` });
-  const body = JSON.stringify({
-    contents: [{ parts }],
-    generationConfig: { responseMimeType: "application/json", responseSchema: RESPONSE_SCHEMA, temperature: 0 },
-  });
-  // 混み合っていたら、少し待ってやり直す → それでもだめなら予備のモデルで読む（合計で数十秒以内）
-  const models = [opts.settings.model, opts.settings.model, ...(opts.settings.fallback_models ?? [])];
-  type GeminiResponse = {
-    candidates?: { content?: { parts?: { text?: string }[] } }[];
-    error?: { message?: string };
-  };
-  let json: GeminiResponse | null = null;
-  let lastError = "";
-  for (const [i, model] of models.entries()) {
-    if (i > 0) await new Promise((r) => setTimeout(r, i === 1 ? 2000 : 1000));
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-goog-api-key": opts.apiKey },
-      body,
-    });
-    const j = (await res.json().catch(() => null)) as GeminiResponse | null;
-    if (res.ok) {
-      json = j;
-      break;
-    }
-    lastError = `${res.status}: ${j?.error?.message?.slice(0, 120) ?? ""}`;
-    if (!isRetryableStatus(res.status)) break;
-  }
-  if (!json) {
-    throw new Error(
-      lastError.startsWith("503") || lastError.startsWith("429")
-        ? "AI（Google）が混み合っていて読み取れませんでした。数分おいて、同じ画像をもう一度送ってください"
-        : `画像の読み取りに失敗しました（${lastError}）`,
-    );
-  }
-  const text = json?.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
+  const text = await callGemini(opts.apiKey, opts.settings, parts, RESPONSE_SCHEMA);
   const parsed = extractedSchema.safeParse(JSON.parse(text || "{}"));
   if (!parsed.success) throw new Error("読み取った結果の形が想定と違いました");
   return parsed.data;
@@ -149,4 +115,84 @@ export function saleExternalIds(sales: Sale[]): string[] {
     seen.set(base, n);
     return `sale-${base}-${n}`;
   });
+}
+
+/** Gemini に送り、決まった形（JSON）の答えの文字を返す。混み合っていたらやり直し、予備のモデルも使う */
+export async function callGemini(apiKey: string, settings: SalesSettings, parts: unknown[], schema: unknown): Promise<string> {
+  const body = JSON.stringify({
+    contents: [{ parts }],
+    generationConfig: { responseMimeType: "application/json", responseSchema: schema, temperature: 0 },
+  });
+  // 混み合っていたら、少し待ってやり直す → それでもだめなら予備のモデルで読む（合計で数十秒以内）
+  const models = [settings.model, settings.model, ...(settings.fallback_models ?? [])];
+  type GeminiResponse = {
+    candidates?: { content?: { parts?: { text?: string }[] } }[];
+    error?: { message?: string };
+  };
+  let json: GeminiResponse | null = null;
+  let lastError = "";
+  for (const [i, model] of models.entries()) {
+    if (i > 0) await new Promise((r) => setTimeout(r, i === 1 ? 2000 : 1000));
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
+      body,
+    });
+    const j = (await res.json().catch(() => null)) as GeminiResponse | null;
+    if (res.ok) {
+      json = j;
+      break;
+    }
+    lastError = `${res.status}: ${j?.error?.message?.slice(0, 120) ?? ""}`;
+    if (!isRetryableStatus(res.status)) break;
+  }
+  if (!json) {
+    throw new Error(
+      lastError.startsWith("503") || lastError.startsWith("429")
+        ? "AI（Google）が混み合っていて読み取れませんでした。数分おいて、同じ画像をもう一度送ってください"
+        : `画像の読み取りに失敗しました（${lastError}）`,
+    );
+  }
+  return json?.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
+}
+
+const PICK_SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    candidate_id: { type: "STRING", nullable: true, description: "同じカードだと判断した候補のID。分からなければ null" },
+    confident: { type: "BOOLEAN", description: "イラスト・構図がはっきり一致して確信があるか" },
+  },
+  required: ["confident"],
+};
+
+/**
+ * スクショに写ったカードの絵と、候補ごとの見本画像（以前に Kento さんがボタンで選んだスクショ）を見比べて、どの候補かを選ぶ。
+ * 確信がなければ null（そのときは LINE のボタンで選んでもらう）。
+ */
+export async function pickCandidateByReference(opts: {
+  apiKey: string;
+  settings: SalesSettings;
+  screenshot: { mimeType: string; base64: string };
+  references: { id: string; label: string; image: { mimeType: string; base64: string } }[];
+}): Promise<string | null> {
+  if (opts.references.length === 0) return null;
+  const parts: unknown[] = [
+    {
+      text: [
+        "1枚目の画像は、トレーディングカードの売買サイトの画面のスクショです。画面に写っているカードのイラストに注目してください。",
+        "そのあとに、候補ごとの見本画像（同じサイトの画面のスクショ）が「候補ID」付きで続きます。",
+        "1枚目に写っているカードと、イラスト・構図・キャラクターのポーズが同じカードの候補IDを1つ選んでください。",
+        "商品名や価格ではなく、カードの絵で判断してください。どの見本とも一致しない、または確信が持てないときは candidate_id を null、confident を false にしてください。",
+      ].join("\n"),
+    },
+    { inlineData: { mimeType: opts.screenshot.mimeType, data: opts.screenshot.base64 } },
+  ];
+  for (const r of opts.references) {
+    parts.push({ text: `候補ID: ${r.id}（${r.label}）の見本` });
+    parts.push({ inlineData: { mimeType: r.image.mimeType, data: r.image.base64 } });
+  }
+  const text = await callGemini(opts.apiKey, opts.settings, parts, PICK_SCHEMA);
+  const ans = z.object({ candidate_id: z.string().nullable().optional(), confident: z.boolean() }).safeParse(JSON.parse(text || "{}"));
+  if (!ans.success || !ans.data.confident || !ans.data.candidate_id) return null;
+  return opts.references.some((r) => r.id === ans.data.candidate_id) ? ans.data.candidate_id : null;
 }
